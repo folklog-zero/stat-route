@@ -4,6 +4,8 @@
   const STAT = (window.STAT = window.STAT || {});
   STAT.chapters = [];
   STAT.addChapter = (ch) => STAT.chapters.push(ch);
+  STAT.placements = {};
+  STAT.addPlacement = (p) => (STAT.placements[p.course] = p);
   STAT.R = String.raw;
 
   /* ---------------- utilities ---------------- */
@@ -17,9 +19,9 @@
   const today = () => ymd(new Date());
   const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
   const isQ = (it) => it && typeof it.t === 'string';
-  const KIND = { learn: '解説', practice: '練習', adv: '発展', test: 'まとめテスト', review: '復習' };
-  const XPQ = { learn: 10, practice: 10, adv: 20, test: 10, review: 10, mix: 10 };
-  const XPDONE = { learn: 10, practice: 10, adv: 15, test: 20, review: 5, mix: 5 };
+  const KIND = { learn: '解説', practice: '練習', adv: '発展', test: 'まとめテスト', review: '復習', place: '診断テスト' };
+  const XPQ = { learn: 10, practice: 10, adv: 20, test: 10, review: 10, mix: 10, place: 5 };
+  const XPDONE = { learn: 10, practice: 10, adv: 15, test: 20, review: 5, mix: 5, place: 20 };
 
   const ICON = {
     learn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.3-5.5-1.3-9 .7-3.5-2-6.5-2-9-.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13.7" stroke="currentColor" stroke-width="1.8"/></svg>',
@@ -61,6 +63,8 @@
   const COURSES = [
     { key: 'stat', name: '統計学', short: '統計', sub: 'OpenIntro Statistics 準拠', pre: '', src: '教科書',
       note: 'OpenIntro Statistics（日本語版）準拠。各節は「解説（確認問題つき）→ 練習 → 発展」の順。' },
+    { key: 're', name: '数学の学び直し', short: '学び直し', sub: '中学から高校数学までを順に', pre: 'R', src: '', place: true,
+      note: '中学の計算から高校の微分・積分まで、統計と数学そのものに必要な内容を小さな段差で積み上げます。各節は「解説（読む→確認問題）→ 練習（易しい順）→ 発展」。最初に診断テストを受けると、どこから始めればよいかが分かります。' },
     { key: 'base', name: '数学の基礎', short: '基礎', sub: '統計を学ぶための数学', pre: 'B', src: '',
       note: '統計を学ぶための数学の準備。高校数学（数II・Bまで）の内容を、統計コースのどこで使うかとセットで整理します。' },
     { key: 'tsk', name: '田崎『数学』', short: '田崎', sub: '物理を学び楽しむために', pre: 'T', src: '本書',
@@ -78,6 +82,18 @@
       [7, '量的データに対する推測', ['7.1 1標本の平均とt分布', '7.2 対応のあるデータ', '7.3 2標本の平均の差', '7.4 平均の差に対する検出力の計算', '7.5 ANOVAによる多くの平均の比較']],
       [8, '線形回帰への入門', ['8.1 直線の当てはめ・残差・相関', '8.2 最小二乗回帰', '8.3 線形回帰における外れ値', '8.4 線形回帰の推測']],
       [9, '重回帰とロジスティック回帰', ['9.1 重回帰への入門', '9.2 モデル選択', '9.3 グラフを用いるモデル診断', '9.4 重回帰のケース：マリオカート', '9.5 ロジスティック回帰入門']],
+    ],
+    re: [
+      [1, '数と計算', ['1.1 正負の数と計算の順序', '1.2 分数・小数・割合', '1.3 文字式']],
+      [2, '式の計算', ['2.1 指数法則と多項式', '2.2 乗法公式と因数分解', '2.3 平方根']],
+      [3, '方程式と不等式', ['3.1 一次方程式と連立方程式', '3.2 二次方程式', '3.3 不等式']],
+      [4, '関数とグラフ', ['4.1 座標と一次関数', '4.2 二次関数のグラフ', '4.3 二次関数の最大・最小と二次不等式']],
+      [5, '図形と三角比', ['5.1 平面図形の基本', '5.2 三角比', '5.3 正弦定理・余弦定理と面積', '5.4 座標と図形']],
+      [6, '集合・論理と確率', ['6.1 集合と命題', '6.2 場合の数', '6.3 確率']],
+      [7, 'データの分析', ['7.1 代表値と四分位数', '7.2 分散と標準偏差', '7.3 散布図と相関係数']],
+      [8, '数列とΣ', ['8.1 等差数列と等比数列', '8.2 Σ記号と和の公式', '8.3 漸化式と数学的帰納法']],
+      [9, '指数・対数・三角関数', ['9.1 指数の拡張と指数関数', '9.2 対数と対数関数', '9.3 弧度法と三角関数']],
+      [10, '微分と積分', ['10.1 極限と微分係数', '10.2 導関数とグラフ', '10.3 積分と面積']],
     ],
     base: [
       [1, '数と式', ['1.1 割合・百分率・オッズ', '1.2 累乗と平方根', '1.3 式の変形と不等式', '1.4 丸めと概算']],
@@ -142,12 +158,12 @@
       } catch (e) { console.error('chapter load error', ch && ch.no, e); }
     });
   }
-  const qCount = (L) => (L.k === 'test' ? Math.min(12, L.pool.length) : L.items.filter(isQ).length);
+  const qCount = (L) => (L.k === 'test' ? Math.min(12, L.pool.length) : L.items.filter((x) => isQ(x) && !x.fb).length);
   const pageCount = (L) => L.items.filter((x) => !isQ(x)).length;
 
   /* ---------------- state & persistence ---------------- */
   const KEY = 'statroute:v1';
-  const fresh = () => ({ v: 1, xp: {}, L: {}, Q: {}, goal: 30, upd: 0 });
+  const fresh = () => ({ v: 1, xp: {}, L: {}, Q: {}, P: {}, goal: 30, upd: 0 });
   let S = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* no storage */ }
   let sync = 'local', remote = null, busy = false, dirty = false, pushT = null;
@@ -160,6 +176,7 @@
       for (const [d, v] of Object.entries(src.xp || {})) o.xp[d] = Math.max(o.xp[d] || 0, v);
       for (const [k, v] of Object.entries(src.L || {})) { const c = o.L[k]; o.L[k] = c ? { d: Math.max(c.d || 0, v.d || 0), b: Math.max(c.b || 0, v.b || 0), n: Math.max(c.n || 0, v.n || 0), t: Math.max(c.t || 0, v.t || 0) } : Object.assign({}, v); }
       for (const [k, v] of Object.entries(src.Q || {})) { const c = o.Q[k]; o.Q[k] = !c || (v.t || 0) > (c.t || 0) ? Object.assign({}, v) : c; }
+      for (const [k, v] of Object.entries(src.P || {})) { const c = o.P[k]; o.P[k] = !c || (v.t || 0) > (c.t || 0) ? JSON.parse(JSON.stringify(v)) : c; }
     }
     return o;
   }
@@ -222,7 +239,11 @@
     if (ok) { r.ok++; r.st++; if (r.w && r.st >= 2) r.w = 0; } else { r.st = 0; r.w = 1; }
   }
   const done = (L) => !!(S.L[L.id] && S.L[L.id].d);
-  const nextLesson = (c) => ORDER.find((L) => L.ch.course === (c || curCourse) && !done(L)) || null;
+  const placedPass = (c) => new Set((S.P && S.P[c] && S.P[c].pass) || []);
+  const nextLesson = (c) => {
+    const k = c || curCourse, pass = placedPass(k);
+    return ORDER.find((L) => L.ch.course === k && !done(L) && !pass.has(L.ch.no)) || ORDER.find((L) => L.ch.course === k && !done(L)) || null;
+  };
   const courseLessons = (c) => ORDER.filter((L) => L.ch.course === c);
 
   /* ---------------- header ---------------- */
@@ -271,12 +292,16 @@
     const cur = nextLesson();
     const tx = todayXP(), g = S.goal || 30;
     const meta = cur ? (cur.k === 'learn' ? `解説カード${pageCount(cur)}枚・確認問題${qCount(cur)}問` : `問題${qCount(cur)}問`) : '';
+    const hasPlace = !!(C.place && PLACE[curCourse]), pr = hasPlace && S.P ? S.P[curCourse] : null;
+    const needPlace = hasPlace && !pr && cur && !courseLessons(curCourse).some(done);
+    const placeLine = hasPlace && !needPlace ? `<p class="place-line">${pr ? `診断テスト：${pr.start ? `第${pr.start}章から` : 'テストした章はすべて合格'}（${new Date(pr.t).toLocaleDateString('ja-JP')}）` : '診断テストで、どこから始めればよいかを確かめられます。'} <button class="linkbtn" data-place="${curCourse}">${pr ? 'やり直す' : '診断テストを受ける'}</button></p>` : '';
     let h = `<section class="today band">
       <div class="today-main">
         <div class="ring" style="--g:${Math.min(1, tx / g)}" role="img" aria-label="今日 ${tx} / ${g} XP"><b>${tx}</b><span>/ ${g} XP</span></div>
         <div class="today-txt"><p class="today-k">今日の学習 ・ 連続 ${streak()} 日</p>
-          ${cur ? `<h1>${esc(cur.title)}</h1><p>${esc(cur.sec ? secLab(cur.sec) + ' ' + cur.sec.title : chLab(cur.ch))} ・ ${KIND[cur.k]} ・ ${meta}</p>
-          <button class="btn primary big" data-lesson="${cur.id}" data-direct="1">${courseLessons(curCourse).some(done) ? 'つづける' : 'はじめる'}</button>` : `<h1>${courseLessons(curCourse).length ? '公開中のレッスンはすべて完了' : 'このコースは準備中です'}</h1><p>${courseLessons(curCourse).length ? '復習ノートとまとめテストで仕上げましょう。' : '順次追加していきます。'}</p>`}
+          ${needPlace ? `<h1>まずは診断テストから</h1><p>最大${PLACE[curCourse].items.length}問・15分ほど。できるところは飛ばして、ちょうどよい所から始められます。</p>
+          <div class="hero-act"><button class="btn primary big" data-place="${curCourse}">診断テストを受ける</button><button class="btn big" data-lesson="${cur.id}" data-direct="1">最初から始める</button></div>` : cur ? `<h1>${esc(cur.title)}</h1><p>${esc(cur.sec ? secLab(cur.sec) + ' ' + cur.sec.title : chLab(cur.ch))} ・ ${KIND[cur.k]} ・ ${meta}</p>
+          <button class="btn primary big" data-lesson="${cur.id}" data-direct="1">${courseLessons(curCourse).some(done) ? 'つづける' : 'はじめる'}</button>${placeLine}` : `<h1>${courseLessons(curCourse).length ? '公開中のレッスンはすべて完了' : 'このコースは準備中です'}</h1><p>${courseLessons(curCourse).length ? '復習ノートとまとめテストで仕上げましょう。' : '順次追加していきます。'}</p>`}
         </div></div>
       <p class="today-note">${esc(C.note)}</p></section>`;
     h = courseNav() + h;
@@ -288,7 +313,7 @@
         return;
       }
       const ls = ORDER.filter((L) => L.ch === ch), nd = ls.filter(done).length;
-      h += `<section class="unit" id="unit-${curCourse}-${no}"><div class="unit-head band"><div class="unit-no">${curCourse === 'base' ? '<span class="un-pre">基礎</span>' + no : no}</div><div class="unit-t"><h2>${esc(ch.title)}</h2><p>${esc(ch.intro || '')}</p>
+      h += `<section class="unit" id="unit-${curCourse}-${no}"><div class="unit-head band"><div class="unit-no">${curCourse === 'base' ? '<span class="un-pre">基礎</span>' + no : no}</div><div class="unit-t"><h2>${esc(ch.title)}</h2>${placedPass(curCourse).has(no) ? `<p class="placed-tag">${ICON.check} 診断テストで合格（飛ばしてもOK）</p>` : ''}<p>${esc(ch.intro || '')}</p>
         <div class="meter" aria-label="進捗 ${nd}/${ls.length}"><i style="width:${(100 * nd) / ls.length}%"></i></div><p class="meter-t">${nd} / ${ls.length} レッスン完了</p></div></div><div class="map">`;
       let i = 0;
       ch.sections.forEach((sec) => {
@@ -735,12 +760,63 @@
 
   /* ---------------- player ---------------- */
   let P = null;
+  /* 前の節の練習問題から「おさらい」を1問（間違えたもの・久しぶりのものを優先） */
+  function warmUp(L) {
+    const idx = ORDER.indexOf(L);
+    const c = Object.values(QIDX).filter((q) => q._L && q._L.ch.course === L.ch.course && q._L.k === 'practice' && !q.fb && q._L.sec !== L.sec && ORDER.indexOf(q._L) < idx && S.Q[q.id]);
+    if (!c.length) return null;
+    c.sort((a, b) => (S.Q[b.id].w || 0) - (S.Q[a.id].w || 0) || (S.Q[a.id].t || 0) - (S.Q[b.id].t || 0));
+    return c[0];
+  }
+  /* 診断テスト：章ごとの合否と、2章続けて不合格なら途中で終える */
+  function placeChapters(L) { const o = []; L.items.forEach((it) => { if (!o.includes(it.ch)) o.push(it.ch); }); return o; }
+  function placeStatus() {
+    const L = P.L, res = {};
+    for (const no of placeChapters(L)) res[no] = { tot: L.items.filter((it) => it.ch === no).length, n: 0, ok: 0 };
+    P.q.forEach((c) => { if (c.done) { const r = res[c.it.ch]; r.n++; if (c.ok) r.ok++; } });
+    return res;
+  }
+  function placeShouldStop() {
+    const res = placeStatus(); let fails = 0;
+    for (const no of placeChapters(P.L)) {
+      const r = res[no];
+      if (r.n < r.tot) break;
+      if (r.ok < r.tot) { if (++fails >= 2) return true; } else fails = 0;
+    }
+    return false;
+  }
+  const chTitle = (c, no) => { const o = (OUTLINE[c] || []).find((x) => x[0] === no); return o ? o[1] : ''; };
+  function startPlacement(c) { if (PLACE[c]) startLesson(null, PLACE[c]); }
+  function placeFinish() {
+    const pl = $('#player'), L = P.L, c = L.course, res = placeStatus(), chs = placeChapters(L);
+    const pass = chs.filter((no) => res[no].n === res[no].tot && res[no].ok === res[no].tot);
+    const start = chs.find((no) => res[no].n > 0 && res[no].ok < res[no].tot) || null;
+    S.P[c] = { t: Date.now(), pass, start, res: Object.fromEntries(chs.map((no) => [no, [res[no].ok, res[no].tot, res[no].n]])) };
+    const bonus = XPDONE.place; P.xp += bonus; addXP(bonus); save(true);
+    const first = start ? ORDER.find((x) => x.ch.course === c && x.ch.no === start) : nextLesson(c);
+    const lab = (no) => { const r = res[no]; return r.n === 0 ? ['un', '未判定'] : r.ok === r.tot ? ['ok', '合格'] : r.ok > 0 ? ['mid', 'あやふや'] : ['ng', 'これから']; };
+    $('.pl-bar i', pl).style.width = '100%';
+    $('.pl-xp b', pl).textContent = P.xp;
+    $('.pl-card', pl).innerHTML = `<div class="fin">
+      <p class="kicker">診断テスト 完了</p><h2>${start ? `第${start}章「${esc(chTitle(c, start))}」から始めましょう` : 'テストした章はすべて合格でした'}</h2>
+      <ul class="place-res">${chs.map((no) => { const [k, t] = lab(no); return `<li class="pr-${k}"><span class="pr-no">第${no}章</span><span class="pr-t">${esc(chTitle(c, no))}</span><span class="pr-s">${t}</span></li>`; }).join('')}</ul>
+      <p class="q-note">「合格」の章は飛ばして構いません（コースの地図に印が付きます）。あとから解き直すこともできます。「未判定」は、途中で診断を終えたためにテストしていない章です。</p>
+      ${first ? `<button class="btn" data-next="${first.id}">${start ? `第${start}章を始める` : '次のレッスンへ'}</button>` : ''}</div>`;
+    const foot = $('.pl-foot', pl); foot.className = 'pl-foot';
+    $('.pl-hint', pl).hidden = $('.pl-skip', pl).hidden = true;
+    const go = $('.pl-go', pl); go.textContent = 'コースに戻る'; go.disabled = false; go.focus();
+    $$('[data-next]', pl).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.next; P = null; startLesson(id); }));
+  }
   function startLesson(id, custom) {
     const L = custom || LIDX[id]; if (!L) return;
     closeSheet();
-    let items = L.k === 'test' ? shuffle(L.pool.slice()).slice(0, 12) : L.items.slice();
+    let items = L.k === 'test' ? shuffle(L.pool.slice()).slice(0, 12) : L.items.filter((it) => !it.fb);
     if (!items.length) return;
-    P = { L, q: items.map((it) => ({ it, retry: 0 })), i: 0, nQ: items.filter(isQ).length, first: 0, xp: 0, missed: [], t0: Date.now(), retry: L.k !== 'learn', R: null, state: 'idle' };
+    const fbs = L.k === 'test' ? [] : L.items.filter((it) => it.fb);
+    const q0 = items.map((it) => ({ it, retry: 0 }));
+    const w = L.k === 'practice' && L.ch && CIDX[L.ch.course] && CIDX[L.ch.course].place ? warmUp(L) : null;
+    if (w) q0.unshift({ it: w, retry: 0, warm: 1 });
+    P = { L, q: q0, i: 0, nQ: q0.filter((c) => isQ(c.it)).length, first: 0, xp: 0, missed: [], t0: Date.now(), retry: L.k !== 'learn' && L.k !== 'place', R: null, state: 'idle', fb: fbs, miss: 0 };
     const pl = $('#player');
     pl.hidden = false; document.body.classList.add('playing');
     pl.innerHTML = `<div class="pl-top"><button class="pl-x" aria-label="レッスンを閉じる">${ICON.cross}</button><div class="pl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="pl-xp">${ICON.bolt}<b>0</b></span></div>
@@ -779,7 +855,8 @@
     } else {
       P.state = 'ask';
       const q = cur.it;
-      card.innerHTML = `<p class="kicker">${cur.retry ? 'もう一度' : KIND[q._L ? q._L.k : P.L.k] === '解説' ? '確認問題' : (q._L ? KIND[q._L.k] + '問題' : '問題')}${q.lv ? ' ・ ' + '★'.repeat(q.lv) : ''}</p><div class="q"></div><div class="q-hint" hidden></div><div class="q-fb"></div>`;
+      const kick = P.L.k === 'place' ? `診断テスト ・ 第${q.ch}章 ${esc(chTitle(P.L.course, q.ch))}` : cur.fb ? 'ひと休み：基本の確認' : cur.warm ? `おさらい（${esc(q._L && q._L.sec ? secLab(q._L.sec) + ' ' + q._L.sec.title : '')}）` : cur.retry ? 'もう一度' : KIND[q._L ? q._L.k : P.L.k] === '解説' ? '確認問題' : (q._L ? KIND[q._L.k] + '問題' : '問題');
+      card.innerHTML = `<p class="kicker">${kick}${q.lv && P.L.k !== 'place' ? ' ・ ' + '★'.repeat(q.lv) : ''}</p><div class="q"></div><div class="q-hint" hidden></div><div class="q-fb"></div>`;
       go.textContent = 'チェック'; go.disabled = true;
       hint.hidden = !q.h; skip.hidden = false;
       P.R = mountQ(q, $('.q', card), (r) => { if (P && P.state === 'ask') go.disabled = !r; });
@@ -802,11 +879,17 @@
     let ok = false;
     try { ok = gaveUp ? (P.R.grade(), false) : P.R.grade(); } catch (e) { ok = false; }
     if (gaveUp) ok = false;
-    record(q, ok);
-    if (ok) { const g = cur.retry ? 5 : XPQ[P.L.k] + (q.lv === 3 ? 5 : 0); P.xp += g; addXP(g); if (!cur.retry) P.first++; }
-    else { if (!cur.retry) P.missed.push(q); if (P.retry && !cur.retry) P.q.push({ it: q, retry: 1 }); }
+    cur.done = 1; cur.ok = ok;
+    const place = P.L.k === 'place';
+    if (!place) record(q, ok);
+    if (ok) { const g = cur.retry ? 5 : XPQ[P.L.k] + (q.lv === 3 && !place ? 5 : 0); P.xp += g; addXP(g); if (!cur.retry && !cur.fb) P.first++; }
+    else { if (!cur.retry && !place) P.missed.push(q); if (P.retry && !cur.retry) P.q.push({ it: q, retry: 1 }); }
+    let extra = '';
+    if (!cur.retry && !cur.fb && !place) { P.miss = ok ? 0 : P.miss + 1; }
+    if (P.miss >= 2 && P.fb && P.fb.length) { P.q.splice(P.i + 1, 0, { it: P.fb.shift(), retry: 0, fb: 1 }); P.miss = 0; extra += '<p class="q-note">続けて間違えたので、次に基本の確認問題を1問はさみます。</p>'; }
+    if (place && placeShouldStop()) { P.q = P.q.slice(0, P.i + 1); extra += '<p class="q-note">診断はここまでです。「つづける」で結果を表示します。</p>'; }
     const fb = $('.q-fb', pl);
-    fb.innerHTML = feedbackHTML(q, ok, P.R) + (!ok && P.retry && !cur.retry ? '<p class="q-note">この問題はレッスンの最後にもう一度出題されます。</p>' : '');
+    fb.innerHTML = feedbackHTML(q, ok, P.R) + (!ok && P.retry && !cur.retry ? '<p class="q-note">この問題はレッスンの最後にもう一度出題されます。</p>' : '') + extra;
     enhance(fb);
     const foot = $('.pl-foot', pl);
     foot.className = 'pl-foot ' + (ok ? 'is-ok' : 'is-ng');
@@ -819,6 +902,7 @@
   function finish() {
     const pl = $('#player'), L = P.L;
     P.state = 'end';
+    if (L.k === 'place') return placeFinish();
     const acc = P.nQ ? P.first / P.nQ : 1;
     const bonus = XPDONE[L.k] || 5;
     P.xp += bonus; addXP(bonus);
@@ -1114,6 +1198,8 @@
   document.addEventListener('click', (e) => {
     const cb = e.target.closest('[data-course]');
     if (cb) { e.preventDefault(); setCourse(cb.dataset.course); if ((location.hash || '#course') === '#course') route(); else location.hash = '#course'; window.scrollTo(0, 0); return; }
+    const pb = e.target.closest('[data-place]');
+    if (pb) { e.preventDefault(); closeSheet(); startPlacement(pb.dataset.place); return; }
     const t = e.target.closest('[data-lesson],[data-start],[data-close]');
     if (!t) return;
     if (t.dataset.close) { closeSheet(); if (t.tagName !== 'A') e.preventDefault(); return; }
@@ -1136,14 +1222,24 @@
     if (P.state === 'ask' && tag !== 'input' && /^[1-9]$/.test(e.key) && P.R && P.R.key) P.R.key(+e.key);
   });
 
+  const PLACE = {};
+  function buildPlacements() {
+    for (const [c, p] of Object.entries(STAT.placements)) {
+      if (!CIDX[c]) continue;
+      const L = { k: 'place', id: '', title: `${CIDX[c].name} 診断テスト`, ch: { course: c, no: 0 }, sec: null, items: p.items, course: c };
+      p.items.forEach((it) => { it.id = `${c}-place:${hash(it.t + '|' + (it.q || '') + '|' + JSON.stringify(it.o || it.items || ''))}`; it._L = L; });
+      PLACE[c] = L;
+    }
+  }
   STAT.start = function () {
     buildIndex();
+    buildPlacements();
     route();
     initRemote();
   };
   STAT._debug = () => ({ ORDER, QIDX, LIDX, S });
   STAT._mount = (q, host) => mountQ(q, host);
-  STAT._cur = () => { const c = P && P.q[P.i]; if (!c) return P ? { end: true, state: P.state } : null; const q = c.it; return isQ(q) ? { t: q.t, a: q.a, items: q.items, b: q.b && q.b.map((x) => x.a), pairs: q.pairs && q.pairs.length, state: P.state, retry: c.retry } : { page: true, state: P.state }; };
+  STAT._cur = () => { const c = P && P.q[P.i]; if (!c) return P ? { end: true, state: P.state } : null; const q = c.it; return isQ(q) ? { t: q.t, a: q.a, items: q.items, b: q.b && q.b.map((x) => x.a), pairs: q.pairs && q.pairs.length, state: P.state, retry: c.retry, ch: q.ch, fb: q.fb, warm: c.warm, id: q.id } : { page: true, state: P.state }; };
   STAT._lessons = () => ORDER.map((L) => ({ id: L.id, k: L.k, c: L.ch.course, n: L.k === 'test' ? 12 : L.items.length }));
   STAT._course = (c) => { setCourse(c); route(); };
 })();
