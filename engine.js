@@ -353,11 +353,65 @@
   };
   const fmtAns = (q) => (q.show != null ? q.show : String(q.a)) + (q.u ? ' ' + q.u : '');
 
-  function mountQ(q, host, onReady) {
-    let html = `<div class="q-prompt">${q.q || ''}</div>`;
+  /* ---------------- 資料（問題の前提になる表・前の問題の設定） ---------------- */
+  const CTX_SEL = '.tbl-wrap';
+  const CHAIN = /^\s*(同じ|前問|前の)/;
+  function dataOf(card, full) {
+    if (full) return card.h || '';
+    const t = document.createElement('template'); t.innerHTML = card.h || '';
+    const all = [...t.content.querySelectorAll(CTX_SEL)];
+    return all.length ? all.map((n) => n.outerHTML).join('') : card.h || '';
+  }
+  function ctxHTML(q) {
+    if (!q.ctx) return '';
+    const items = q._L ? q._L.items : [], idx = items.indexOf(q), parts = [];
+    for (const spec of [].concat(q.ctx)) {
+      if (typeof spec === 'string' && /^card(full)?(:|$)/.test(spec)) {
+        let card = null;
+        const m = spec.split(':');
+        if (m.length === 1) { for (let i = idx - 1; i >= 0; i--) { const it = items[i]; if (!isQ(it) && /<table/.test(it.h || '')) { card = it; break; } } }
+        else { const L2 = LIDX[m[1]]; card = L2 && L2.items[+m[2]]; }
+        if (card && !isQ(card)) parts.push(`<p class="q-ctx-h">資料：${esc(strip(card.p || ''))}</p>${dataOf(card, m[0] === 'cardfull')}`);
+        else console.error('ctx: card not found', q.id, spec);
+      } else if (spec === 'prev') {
+        const chain = [];
+        for (let i = idx - 1; i >= 0; i--) { const it = items[i]; if (!isQ(it)) break; chain.unshift(it); if (!CHAIN.test(strip(it.q || it.text || ''))) break; }
+        if (chain.length) parts.push(`<p class="q-ctx-h">前の問題の設定</p>${chain.map((it) => `<div class="q-ctx-q">${it.q || it.text || ''}</div>`).join('')}`);
+        else console.error('ctx: prev not found', q.id);
+      } else if (spec && typeof spec === 'object') parts.push(`${spec.t ? `<p class="q-ctx-h">${spec.t}</p>` : ''}${spec.h || ''}`);
+      else if (spec) parts.push(String(spec));
+    }
+    return parts.length ? `<div class="q-ctx">${parts.join('')}</div>` : '';
+  }
+  /* 解説を見返す：その問題より前にある、同じレッスンの解説カードを重ねて表示 */
+  function peekCards(q) {
+    const L = q._L; if (!L) return [];
+    const idx = L.items.indexOf(q);
+    return L.items.slice(0, idx < 0 ? L.items.length : idx).filter((it) => !isQ(it));
+  }
+  function openPeek(q) {
+    const cards = peekCards(q); if (!cards.length) return;
+    const L = q._L, sheet = $('#sheet');
+    sheet.innerHTML = `<div class="sheet-bg" data-close="1"></div><div class="sheet-card peek" role="dialog" aria-modal="true" aria-labelledby="pkT">
+      <p class="kicker">${esc(L.sec ? secLabG(L.sec) + ' ' + L.sec.title : chLabG(L.ch))}</p><h3 id="pkT">${esc(L.title)}</h3>
+      <div class="peek-body">${cards.map((c) => `<section class="bk-p">${c.p ? `<h4>${c.p}</h4>` : ''}${c.h || ''}</section>`).join('')}</div>
+      <div class="sheet-act"><button class="btn primary" data-close="1">問題に戻る</button></div></div>`;
+    sheet.hidden = false;
+    enhance(sheet);
+    $('.peek-body', sheet).scrollTop = 0;
+    $('[data-close].btn', sheet).focus();
+  }
+
+  function mountQ(q, host, onReady, opt) {
+    const book = opt && opt.book;
+    let html = '';
+    if (!book && peekCards(q).length) html += `<div class="q-tools"><button type="button" class="q-peek">解説を見返す</button></div>`;
+    if (!book) html += ctxHTML(q);
+    html += `<div class="q-prompt">${q.q || ''}</div>`;
     if (q.fig) html += `<div class="q-fig">${q.fig}</div>`;
     html += '<div class="q-ui"></div>';
     host.innerHTML = html;
+    const pk = $('.q-peek', host); if (pk) pk.addEventListener('click', () => openPeek(q));
     const ui = $('.q-ui', host);
     const R = (RENDER[q.t] || RENDER.mc)(q, ui, onReady || (() => {}));
     enhance(host);
@@ -818,7 +872,7 @@
     el.innerHTML = h;
     $$('.bk-q', el).forEach((box) => {
       const q = QIDX[box.dataset.qid], btn = $('.bk-act button', box);
-      const R = mountQ(q, $('.q', box), (r) => (btn.disabled = !r));
+      const R = mountQ(q, $('.q', box), (r) => (btn.disabled = !r), { book: true });
       btn.addEventListener('click', () => {
         if (!R.ready()) return;
         const ok = R.grade(); record(q, ok); if (ok) addXP(5); save(); renderHeader();
@@ -1068,7 +1122,7 @@
   });
   document.addEventListener('keydown', (e) => {
     if (!$('#dialog').hidden) { if (e.key === 'Escape') $('#dialog [data-v="0"]').click(); return; }
-    if (!$('#sheet').hidden && e.key === 'Escape') { closeSheet(); return; }
+    if (!$('#sheet').hidden) { if (e.key === 'Escape') closeSheet(); return; }
     if (!P) return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (e.key === 'Enter' && !e.isComposing) {
@@ -1088,6 +1142,7 @@
     initRemote();
   };
   STAT._debug = () => ({ ORDER, QIDX, LIDX, S });
+  STAT._mount = (q, host) => mountQ(q, host);
   STAT._cur = () => { const c = P && P.q[P.i]; if (!c) return P ? { end: true, state: P.state } : null; const q = c.it; return isQ(q) ? { t: q.t, a: q.a, items: q.items, b: q.b && q.b.map((x) => x.a), pairs: q.pairs && q.pairs.length, state: P.state, retry: c.retry } : { page: true, state: P.state }; };
   STAT._lessons = () => ORDER.map((L) => ({ id: L.id, k: L.k, c: L.ch.course, n: L.k === 'test' ? 12 : L.items.length }));
   STAT._course = (c) => { setCourse(c); route(); };

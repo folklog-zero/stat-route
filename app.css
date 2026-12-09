@@ -280,6 +280,21 @@ details[open] > summary { margin-bottom: 4px; }
 /* ---------- questions ---------- */
 .q-prompt { margin-bottom: 10px; }
 .q-fig { margin: 6px 0 10px; }
+/* 資料（問題の前提になる表・前の問題の設定） */
+.q-ctx { margin: 0 0 14px; padding: 10px 14px 4px; border: 1px solid var(--line); border-left: 4px solid var(--navy2); border-radius: 10px; background: var(--chip); font-size: 15px; }
+.q-ctx-h { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: var(--mut); letter-spacing: .02em; }
+.q-ctx .tbl-wrap { margin: 4px 0 10px; }
+.q-ctx .tbl caption { font-size: 12.5px; }
+.q-ctx-q { margin: 0 0 8px; line-height: 1.7; }
+.q-ctx-q + .q-ctx-q { padding-top: 8px; border-top: 1px dashed var(--line); }
+.q-ctx p { margin: 0 0 8px; }
+.q-tools { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+.q-peek { font: inherit; font-size: 13px; font-weight: 700; color: var(--navy2); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.q-peek:hover { border-color: var(--navy2); }
+.sheet-card.peek { max-height: 88vh; display: flex; flex-direction: column; }
+.peek-body { overflow: auto; margin: 6px -4px 12px; padding: 0 4px; flex: 1 1 auto; }
+.peek-body .bk-p { font-size: 16px; }
+.peek-body h4 { margin: 14px 0 6px; font-size: 16px; }
 .opts { display: grid; gap: 10px; margin: 8px 0; }
 .opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 13px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--panel); cursor: pointer; text-align: left; font-size: 16px; line-height: 1.55; box-shadow: 0 3px 0 var(--line); min-height: 52px; }
 .opt .key { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 800; font-family: var(--disp); color: var(--mut); }
