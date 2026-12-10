@@ -190,15 +190,15 @@
           { k: 'learn', title: '距離と内分点', items: [
             { p: '2点間の距離', h: R`${geo({ pts: { A: [1, 1], B: [4, 5], H: [4, 1] }, extra: [[0, 0]], axes: true, segs: [['A', 'B', 'fg-line'], ['A', 'H', 'fg-mk'], ['H', 'B', 'fg-mk']], right: [['H', 'A', 'B']], sides: [['A', 'H', '3'], ['H', 'B', '4'], ['A', 'B', '5']], dots: ['A', 'B'], nolab: ['H'], lab: { A: ['A(1, 1)', 0, 20, 'middle'], B: ['B(4, 5)', 8, 4, 'start'] }, w: 300, h: 230, label: '2点間の距離' })}
               <p>A と B の x 座標の差が3、y 座標の差が4なので、三平方の定理で \(AB = \sqrt{3^2 + 4^2} = 5\)。</p>
-              <div class="box key"><span class="tag">距離・内分点</span>\[AB = \sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}, \qquad m : n \text{ に内分する点} = \left(\frac{nx_1 + mx_2}{m + n}, \frac{ny_1 + my_2}{m + n}\right)\]</div>
+              <div class="box key"><span class="tag">距離・内分点</span>\[AB = \sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}\]<p>線分 AB を m : n に内分する点は</p>\[\left(\frac{nx_1 + mx_2}{m + n}, \frac{ny_1 + my_2}{m + n}\right)\]</div>
               <p>中点は 1 : 1 の内分点で、座標の平均 \(\left(\frac{x_1 + x_2}{2}, \frac{y_1 + y_2}{2}\right)\)。三角形の重心は3頂点の座標の平均です。</p>` },
             { t: 'num', q: '2点 (−1, 2) と (2, 6) の距離は？', a: 5, tol: 0.0001, e: R`\(\sqrt{3^2 + 4^2} = 5\)。`, lv: 1 },
           ] },
           { k: 'learn', title: '直線と円', items: [
             { p: '平行・垂直と円の方程式', h: R`<ul><li>2直線 \(y = m_1x + k_1\)、\(y = m_2x + k_2\) が<b>平行</b> ⇔ \(m_1 = m_2\)。<b>垂直</b> ⇔ \(m_1m_2 = -1\)。</li></ul>
-              <div class="box key"><span class="tag">円の方程式</span>\[(x - a)^2 + (y - b)^2 = r^2 \quad \text{中心 }(a, b)\text{、半径 } r\]</div>
+              <div class="box key"><span class="tag">円の方程式</span>\[(x - a)^2 + (y - b)^2 = r^2 \qquad \text{中心 }(a, b)\text{、半径 } r\]</div>
               <p>「中心からの距離が r の点の集まり」を、距離の式で書いただけです。展開された形 \(x^2 + y^2 - 4x + 6y - 3 = 0\) は平方完成で戻せます：\((x - 2)^2 + (y + 3)^2 = 16\)、中心 (2, −3)、半径4。</p>
-              <div class="box key"><span class="tag">点と直線の距離</span>\[\text{点 }(x_0, y_0)\text{ と直線 } ax + by + c = 0 \text{ の距離} = \frac{|ax_0 + by_0 + c|}{\sqrt{a^2 + b^2}}\]</div>` },
+              <div class="box key"><span class="tag">点と直線の距離</span><p>点 \((x_0, y_0)\) と直線 \(ax + by + c = 0\) の距離は</p>\[d = \frac{|ax_0 + by_0 + c|}{\sqrt{a^2 + b^2}}\]</div>` },
             { t: 'num', q: R`円 \(x^2 + y^2 - 4x + 6y - 3 = 0\) の半径は？`, a: 4, tol: 0.0001, e: R`\((x - 2)^2 + (y + 3)^2 = 4 + 9 + 3 = 16\)。`, lv: 2 },
           ] },
           { k: 'practice', title: '座標と図形の練習', items: [

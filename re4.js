@@ -45,7 +45,7 @@
           { k: 'learn', title: '放物線と平行移動', items: [
             { p: 'y = ax² のグラフ', h: R`${FIG.plot({ fns: [{ f: (x) => x * x, cls: 'fg-curve', lab: 'y = x²', labx: 1.75, anchor: 'end' }, { f: (x) => 0.5 * x * x, cls: 'fg-c2', lab: 'y = 0.5x²', labx: 2.9, anchor: 'end' }, { f: (x) => -x * x, cls: 'fg-c3', lab: 'y = −x²', labx: 1.8, anchor: 'start' }], xr: [-3, 3], yr: [-4, 4.5], xlab: 'x', ylab: 'y', label: 'y = ax² のグラフ' })}
               <ul><li>a > 0 なら<b>下に凸</b>（谷形）、a < 0 なら<b>上に凸</b>（山形）。</li><li>|a| が大きいほど細く、小さいほど開く。</li><li>y 軸について左右対称。対称の軸と曲線の交点が<b>頂点</b>。</li></ul>` },
-            { p: '平行移動と頂点', h: R`<div class="box key"><span class="tag">頂点の形</span>\[y = a(x - p)^2 + q \quad \text{のグラフは、} y = ax^2 \text{ を x 方向に p、y 方向に q 動かしたもの。頂点 (p, q)、軸 x = p。}\]</div>
+            { p: '平行移動と頂点', h: R`<div class="box key"><span class="tag">頂点の形</span>\[y = a(x - p)^2 + q\]<p>のグラフは、\(y = ax^2\) を x 方向に p、y 方向に q 平行移動したもの。頂点 (p, q)、軸 x = p。</p></div>
               ${FIG.plot({ fns: [{ f: (x) => x * x, cls: 'fg-c2', dash: true, xr: [-2.45, 1.75], lab: 'y = x²', labx: -2.9, laby: 1.6, anchor: 'start' }, { f: (x) => (x - 2) ** 2 - 3, cls: 'fg-curve', lab: 'y = (x − 2)² − 3', labx: 4.1, anchor: 'end' }], xr: [-3, 5], yr: [-4, 6], xlab: 'x', ylab: 'y', pts: [[2, -3, '頂点 (2, −3)', 'fg-pthl']], vlines: [{ x: 2, lab: '軸 x = 2' }], label: '平行移動' })}
               <p class="q-note">x 方向に +2 動かすのに式は (x − 2) になる、という符号の向きに注意。「x − 2 = 0、つまり x = 2 のところが、もとの x = 0 の役をする」と考えます。</p>` },
             { t: 'mc', q: R`\(y = (x - 2)^2 + 3\) の頂点はどれですか。`, o: ['(2, 3)', '(−2, 3)', '(2, −3)', '(3, 2)'], a: 0, e: '(x − p)² + q の頂点は (p, q)。', lv: 1 },

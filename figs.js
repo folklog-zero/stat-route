@@ -882,5 +882,143 @@
     el.querySelectorAll('input').forEach((i) => i.addEventListener('input', draw)); draw();
   };
 
+  /* ---------- 図形・ベクトル（等倍スケール） ----------
+     o = { pts:{A:[x,y]}, polys, segs:[[a,b,cls]], vecs:[[a,b,color,label,[dx,dy]]], right:[[V,A,B]], angs:[[V,A,B,lab,r]],
+           sides:[[A,B,lab]], circles:[[cx,cy,r]], axes, grid, dots, lab:{k:[text,dx,dy,anchor]}, nolab, extra, cen, w, h, m, label } */
+  FIG.geo = function (o) {
+    const W = o.w || 320, H = o.h || 220, m = o.m || 30;
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const P = o.pts || {};
+    const pt = (k) => (Array.isArray(k) ? k : P[k]);
+    const bb = Object.values(P).slice();
+    (o.circles || []).forEach(([cx, cy, r, half]) => bb.push([cx - r, half ? cy : cy - r], [cx + r, cy + r]));
+    (o.extra || []).forEach((q) => bb.push(q));
+    (o.vecs || []).forEach(([a, b]) => bb.push(pt(a), pt(b)));
+    if (o.axes) bb.push([0, 0]);
+    const xs = bb.map((q) => q[0]), ys = bb.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * m) / (x1 - x0 || 1), (H - 2 * m) / (y1 - y0 || 1));
+    const ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
+    const X = (x) => r1(ox + (x - x0) * sc), Y = (y) => r1(H - oy - (y - y0) * sc);
+    const S = (k) => { const q = pt(k); return [X(q[0]), Y(q[1])]; };
+    const nrm = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+    const keys = o.cen || Object.keys(P);
+    const cen = keys.length ? keys.reduce((a, k) => { const q = S(k); return [a[0] + q[0] / keys.length, a[1] + q[1] / keys.length]; }, [0, 0]) : [W / 2, H / 2];
+    const COL = { n: 'var(--navy2)', m: 'var(--mag)', g: 'var(--ok)', k: 'var(--ink)' };
+    let s = `<svg class="fg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '図')}" style="max-width:${W + 40}px">`;
+    if (o.grid) {
+      for (let gx = Math.ceil(x0 - 0.5); gx <= Math.floor(x1 + 0.5); gx++) s += `<line class="fg-grid" x1="${X(gx)}" y1="${r1(Y(y0) + 10)}" x2="${X(gx)}" y2="${r1(Y(y1) - 10)}"/>`;
+      for (let gy = Math.ceil(y0 - 0.5); gy <= Math.floor(y1 + 0.5); gy++) s += `<line class="fg-grid" x1="${r1(X(x0) - 10)}" y1="${Y(gy)}" x2="${r1(X(x1) + 10)}" y2="${Y(gy)}"/>`;
+    }
+    if (o.axes) {
+      s += `<line class="fg-ax" x1="${r1(X(x0) - 14)}" y1="${Y(0)}" x2="${r1(X(x1) + 14)}" y2="${Y(0)}"/>`;
+      s += `<line class="fg-ax" x1="${X(0)}" y1="${r1(Y(y0) + 14)}" x2="${X(0)}" y2="${r1(Y(y1) - 14)}"/>`;
+      s += `<text class="fg-lab" x="${r1(X(x1) + 12)}" y="${r1(Y(0) + 15)}" text-anchor="end">${o.xlab || 'x'}</text>`;
+      s += `<text class="fg-lab" x="${r1(X(0) + 7)}" y="${r1(Y(y1) - 6)}">${o.ylab || 'y'}</text>`;
+    }
+    (o.circles || []).forEach(([cx, cy, r, half]) => (s += half ? `<path class="fg-out" style="fill:none" d="M${X(cx - r)} ${Y(cy)}A${r1(r * sc)} ${r1(r * sc)} 0 0 1 ${X(cx + r)} ${Y(cy)}"/>` : `<circle class="fg-out" cx="${X(cx)}" cy="${Y(cy)}" r="${r1(r * sc)}"/>`));
+    (o.polys || []).forEach((pl) => (s += `<polygon class="${pl.cls || 'fg-va'}" points="${(pl.pts || pl).map((k) => S(k).join(',')).join(' ')}"/>`));
+    (o.segs || []).forEach(([a, b, cls]) => { const p = S(a), q = S(b); s += `<line class="${cls || 'fg-wk'}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`; });
+    (o.right || []).forEach(([v, a, b]) => {
+      const V = S(v), ua = nrm([S(a)[0] - V[0], S(a)[1] - V[1]]), ub = nrm([S(b)[0] - V[0], S(b)[1] - V[1]]), k = 10;
+      s += `<path class="fg-out" d="M${r1(V[0] + k * ua[0])} ${r1(V[1] + k * ua[1])}L${r1(V[0] + k * ua[0] + k * ub[0])} ${r1(V[1] + k * ua[1] + k * ub[1])}L${r1(V[0] + k * ub[0])} ${r1(V[1] + k * ub[1])}"/>`;
+    });
+    (o.angs || []).forEach(([v, a, b, lab, rr]) => {
+      const V = S(v), ua = nrm([S(a)[0] - V[0], S(a)[1] - V[1]]), ub = nrm([S(b)[0] - V[0], S(b)[1] - V[1]]), r = rr || 20;
+      const cr = ua[0] * ub[1] - ua[1] * ub[0];
+      s += `<path class="fg-c2" d="M${r1(V[0] + r * ua[0])} ${r1(V[1] + r * ua[1])}A${r} ${r} 0 0 ${cr > 0 ? 1 : 0} ${r1(V[0] + r * ub[0])} ${r1(V[1] + r * ub[1])}"/>`;
+      if (lab) { const bi = nrm([ua[0] + ub[0], ua[1] + ub[1]]); s += `<text class="fg-joint" x="${r1(V[0] + (r + 11) * bi[0])}" y="${r1(V[1] + (r + 11) * bi[1] + 4)}" text-anchor="middle">${lab}</text>`; }
+    });
+    (o.vecs || []).forEach(([a, b, c, lab, off]) => {
+      const p = S(a), q = S(b), u = nrm([q[0] - p[0], q[1] - p[1]]), col = COL[c || 'n'] || c, hl = 9, hw = 4.5;
+      const ex = [q[0] - u[0] * hl * 0.7, q[1] - u[1] * hl * 0.7];
+      const bx = [q[0] - u[0] * hl, q[1] - u[1] * hl], nv = [-u[1], u[0]];
+      s += `<line x1="${p[0]}" y1="${p[1]}" x2="${r1(ex[0])}" y2="${r1(ex[1])}" style="stroke:${col};stroke-width:2.2;stroke-linecap:round"/>`;
+      s += `<path d="M${q[0]} ${q[1]}L${r1(bx[0] + nv[0] * hw)} ${r1(bx[1] + nv[1] * hw)}L${r1(bx[0] - nv[0] * hw)} ${r1(bx[1] - nv[1] * hw)}Z" style="fill:${col}"/>`;
+      if (lab) {
+        const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        const d = off || [nv[0] * 13 * (nv[1] > 0 ? -1 : 1), nv[1] * 13 * (nv[1] > 0 ? -1 : 1)];
+        s += `<text x="${r1(mid[0] + d[0])}" y="${r1(mid[1] + d[1] + 4)}" text-anchor="middle" style="fill:${col};font-size:12px;font-weight:700;font-style:italic">${lab}</text>`;
+      }
+    });
+    (o.sides || []).forEach(([a, b, lab, d]) => {
+      const p = S(a), q = S(b), mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      let nv = nrm([-(q[1] - p[1]), q[0] - p[0]]);
+      if ((mid[0] - cen[0]) * nv[0] + (mid[1] - cen[1]) * nv[1] < 0) nv = [-nv[0], -nv[1]];
+      const dd = d || 13;
+      s += `<text class="fg-note fg-l2-t" x="${r1(mid[0] + dd * nv[0])}" y="${r1(mid[1] + dd * nv[1] + 4)}" text-anchor="middle">${lab}</text>`;
+    });
+    (o.dots || []).forEach((k) => { const q = S(k); s += `<circle class="fg-pthl" cx="${q[0]}" cy="${q[1]}" r="3.6"/>`; });
+    Object.keys(P).forEach((k) => {
+      if ((o.nolab || []).includes(k)) return;
+      const q = S(k), ov = (o.lab || {})[k];
+      if (ov) { s += `<text class="fg-node" x="${r1(q[0] + ov[1])}" y="${r1(q[1] + ov[2])}" text-anchor="${ov[3] || 'middle'}">${ov[0]}</text>`; return; }
+      let d = [q[0] - cen[0], q[1] - cen[1]];
+      if (Math.hypot(d[0], d[1]) < 1) d = [-1, 1];
+      d = nrm(d);
+      s += `<text class="fg-node" x="${r1(q[0] + 13 * d[0])}" y="${r1(q[1] + 13 * d[1] + 4)}" text-anchor="middle">${k}</text>`;
+    });
+    return s + '</svg>';
+  };
+
+  /* ---------- 数直線（矢印つき） o = { lo, hi, lab: 5, arrows:[[from,to,color,label]], pts:[[v,label,color]] } ---------- */
+  const COLV = { n: 'var(--navy2)', m: 'var(--mag)', g: 'var(--ok)', k: 'var(--ink)' };
+  const minus = (v) => (v < 0 ? '−' + -v : String(v));
+  FIG.numline = function (o) {
+    const W = o.w || 330, lo = o.lo ?? -10, hi = o.hi ?? 10, nA = (o.arrows || []).reduce((m, a, i) => Math.max(m, (a[4] ?? i) + 1), 0), H = 50 + 20 * nA + ((o.pts || []).some((q) => q[1]) ? 10 : 0), x0 = 16, x1 = W - 16, yA = H - 26;
+    const X = (v) => Math.round((x0 + ((v - lo) * (x1 - x0)) / (hi - lo)) * 10) / 10, every = o.lab || 5;
+    let s = `<svg class="fg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '数直線')}" style="max-width:${W + 40}px">`;
+    s += `<line class="fg-ax" x1="${x0 - 6}" y1="${yA}" x2="${x1 + 6}" y2="${yA}"/>`;
+    for (let v = lo; v <= hi; v++) {
+      const big = v % every === 0;
+      s += `<line class="fg-ax" x1="${X(v)}" y1="${yA - (big ? 6 : 3)}" x2="${X(v)}" y2="${yA + (big ? 6 : 3)}"/>`;
+      if (big) s += `<text class="fg-tick" x="${X(v)}" y="${yA + 19}" text-anchor="middle">${minus(v)}</text>`;
+    }
+    (o.arrows || []).forEach(([a, b, c, lab, row], i) => {
+      const y = yA - 24 - 20 * (row ?? i), col = COLV[c || 'n'] || c, dir = b >= a ? 1 : -1;
+      if (a === b) { s += `<circle cx="${X(a)}" cy="${y}" r="3" style="fill:${col}"/>`; return; }
+      s += `<line x1="${X(a)}" y1="${y}" x2="${X(b) - dir * 6}" y2="${y}" style="stroke:${col};stroke-width:2.4"/>`;
+      s += `<path d="M${X(b)} ${y}L${X(b) - dir * 8} ${y - 4.5}L${X(b) - dir * 8} ${y + 4.5}Z" style="fill:${col}"/>`;
+      if (lab) s += `<text x="${(X(a) + X(b)) / 2}" y="${y - 5}" text-anchor="middle" style="fill:${col};font-size:11.5px;font-weight:700">${lab}</text>`;
+    });
+    (o.pts || []).forEach(([v, lab, c]) => {
+      const col = COLV[c || 'm'] || c;
+      s += `<circle cx="${X(v)}" cy="${yA}" r="4.2" style="fill:${col}"/>`;
+      if (lab) s += `<text x="${X(v)}" y="${yA - 9}" text-anchor="middle" style="fill:${col};font-size:11.5px;font-weight:700">${lab}</text>`;
+    });
+    return s + '</svg>';
+  };
+  /* ---------- 横棒 o = { items:[[label, value, color, note]], max, unit } ---------- */
+  FIG.bars = function (o) {
+    const items = o.items || [], W = o.w || 330, rowH = 30, H = items.length * rowH + 10, lw = o.lw || 84, x0 = lw, x1 = W - 54;
+    const mx = o.max || Math.max(...items.map((x) => Math.abs(x[1])), 1);
+    let s = `<svg class="fg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '棒グラフ')}" style="max-width:${W + 40}px">`;
+    items.forEach(([lab, v, c, note], i) => {
+      const y = 6 + i * rowH, w = Math.max(0, ((x1 - x0) * v) / mx), col = COLV[c || 'n'] || c;
+      s += `<text x="${x0 - 8}" y="${y + 17}" text-anchor="end" style="fill:var(--ink);font-size:12px">${lab}</text>`;
+      s += `<rect x="${x0}" y="${y + 4}" width="${Math.round(w * 10) / 10}" height="18" rx="4" style="fill:${col}"/>`;
+      s += `<text x="${x0 + w + 6}" y="${y + 17}" style="fill:var(--ink);font-size:12px;font-weight:700">${note != null ? note : v}</text>`;
+    });
+    return s + '</svg>';
+  };
+  /* ---------- 面積図 (a + b)(c + d) o = { a, b, c, d, la, lb, lc, ld, cells:[[text]] } ---------- */
+  FIG.area = function (o) {
+    const a = o.a, b = o.b, c = o.c ?? o.a, d = o.d ?? o.b, W = o.w || 280, m = 30;
+    const sc = Math.min((W - 2 * m) / (a + b), 200 / (c + d)), H = Math.round((c + d) * sc + 2 * m);
+    const X = (v) => Math.round((m + v * sc) * 10) / 10, Y = (v) => Math.round((m + v * sc) * 10) / 10;
+    const fills = ['light-dark(#dbe3fb,#1d2c63)', 'light-dark(#fde7ef,#3a0c22)', 'light-dark(#fde7ef,#3a0c22)', 'light-dark(#e4f5ec,#0a2a20)'];
+    const cells = o.cells || [];
+    let s = `<svg class="fg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '面積図')}" style="max-width:${W + 40}px">`;
+    [[0, 0, a, c], [a, 0, b, c], [0, c, a, d], [a, c, b, d]].forEach(([x, y, w, h], i) => {
+      if (w <= 0 || h <= 0) return;
+      s += `<rect x="${X(x)}" y="${Y(y)}" width="${Math.round(w * sc * 10) / 10}" height="${Math.round(h * sc * 10) / 10}" style="fill:${fills[i]};stroke:var(--ink);stroke-width:1.5"/>`;
+      if (cells[i]) s += `<text x="${X(x + w / 2)}" y="${Y(y + h / 2) + 5}" text-anchor="middle" style="fill:var(--ink);font-size:${Math.min(15, 6 + Math.min(w, h) * sc / 5)}px;font-weight:700">${cells[i]}</text>`;
+    });
+    const t = (x, y, txt) => `<text x="${x}" y="${y}" text-anchor="middle" style="fill:var(--navy2);font-size:13px;font-weight:700;font-style:italic">${txt}</text>`;
+    if (a > 0) s += t(X(a / 2), m - 9, o.la ?? 'a'); if (b > 0) s += t(X(a + b / 2), m - 9, o.lb ?? 'b');
+    if (c > 0) s += t(m - 12, Y(c / 2) + 4, o.lc ?? 'a'); if (d > 0) s += t(m - 12, Y(c + d / 2) + 4, o.ld ?? 'b');
+    return s + '</svg>';
+  };
+
   FIG.open = open; FIG.frame = frame; FIG.shuffle = shuffle; FIG.esc = esc;
 })();

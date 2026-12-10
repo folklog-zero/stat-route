@@ -38,8 +38,34 @@
   /* ---------------- math ---------------- */
   const KOPT = { delimiters: [{ left: '\\[', right: '\\]', display: true }, { left: '\\(', right: '\\)', display: false }], throwOnError: false, strict: false };
   let pendingMath = [];
+  /* 画面が狭いときは、別行立ての数式を \qquad の位置で複数行に分ける（横スクロールを減らす） */
+  function splitWide(src) {
+    const parts = []; let depth = 0, env = 0, last = 0;
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (c === '\\') {
+        if (src.startsWith('\\begin{', i)) env++;
+        else if (src.startsWith('\\end{', i)) env--;
+        else if (!depth && !env && src.startsWith('\\qquad', i) && !/[a-zA-Z]/.test(src[i + 6] || '')) { parts.push(src.slice(last, i)); last = i + 6; i += 5; continue; }
+        i++; continue;
+      }
+      if (c === '{') depth++; else if (c === '}') depth--;
+    }
+    parts.push(src.slice(last));
+    const out = parts.map((x) => x.trim().replace(/,$/, '').trim()).filter(Boolean);
+    return out.length > 1 ? out : null;
+  }
+  function narrowMath(el) {
+    if (window.innerWidth >= 760 || !el || !el.ownerDocument) return;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+    while (w.nextNode()) if (w.currentNode.data.includes('\\[') && w.currentNode.data.includes('\\qquad')) nodes.push(w.currentNode);
+    nodes.forEach((n) => {
+      n.data = n.data.replace(/\\\[([\s\S]*?)\\\]/g, (m, body) => { const sp = splitWide(body); return sp ? sp.map((x) => `\\[${x}\\]`).join('') : m; });
+    });
+  }
   function typeset(el) {
     if (!el) return;
+    narrowMath(el);
     if (window.renderMathInElement) { try { window.renderMathInElement(el, KOPT); } catch (e) { /* keep raw */ } }
     else pendingMath.push(el);
   }
@@ -57,14 +83,100 @@
       if (f) { try { f(n, args); typeset(n); } catch (e) { n.textContent = 'この実験は表示できませんでした。'; } }
     });
   }
-  function enhance(el) { typeset(el); mountLabs(el); }
+  function enhance(el) { typeset(el); mountLabs(el); mountWidgets(el); mountSteps(el); }
+
+  /* ---------------- 手を動かす・さわってみる・豆知識（解説カード用の部品） ---------------- */
+  const WG = {}; let wgN = 0;
+  /* スライダーで値を変えると図と説明が変わる部品。spec = { sl:[{k, lab, min, max, step, v}], fig:(v)=>svg, out:(v)=>html } */
+  STAT.W = (spec) => { const id = 'w' + ++wgN; WG[id] = spec; return `<div class="wg" data-wid="${id}"><p class="wg-h">${spec.title || 'さわってみよう'}</p></div>`; };
+  /* 紙に書いてから答えを1つずつ開く部品。list = [[問い, 答え], ...] */
+  STAT.steps = (list, opt) => {
+    const o = opt || {};
+    return `<div class="stp"><p class="stp-h">${o.title || '手を動かそう'}</p>${o.intro ? `<div class="stp-in">${o.intro}</div>` : ''}<ol>${list.map((x, i) => `<li class="stp-i"${i ? ' hidden' : ''}><div class="stp-q">${x[0]}</div><div class="stp-a" hidden>${x[1]}</div><button type="button" class="btn sm stp-b">${o.btn || '答えを見る'}</button></li>`).join('')}</ol>${o.end ? `<div class="stp-end" hidden>${o.end}</div>` : ''}</div>`;
+  };
+  STAT.tip = (h, t) => `<aside class="tip"><span class="tag">${t || 'おもしろ豆知識'}</span><div>${h}</div></aside>`;
+  STAT.why = (h, t) => `<div class="box why"><span class="tag">${t || 'なぜそうなる？'}</span>${h}</div>`;
+  const wfmt = (x, st) => { const d = String(st).includes('.') ? String(st).split('.')[1].length : 0; return Number(x).toFixed(d).replace('-', '−'); };
+  function mountWidgets(el) {
+    if (!el || !el.querySelectorAll) return;
+    $$('.wg[data-wid]:not(.on)', el).forEach((box) => {
+      const spec = WG[box.dataset.wid]; if (!spec) return;
+      box.classList.add('on');
+      const v = {};
+      (spec.sl || []).forEach((x) => (v[x.k] = x.v));
+      box.insertAdjacentHTML('beforeend', `${spec.intro ? `<div class="wg-in">${spec.intro}</div>` : ''}<div class="wg-fig"></div><div class="wg-ctl">${(spec.sl || []).map((x) => `<label class="wg-s"><span class="wg-l">${x.lab}</span><input type="range" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.v}" data-k="${x.k}" aria-label="${esc(strip(x.lab))}"><b data-v="${x.k}">${wfmt(x.v, x.step)}</b></label>`).join('')}</div><div class="wg-out"></div>`);
+      const fig = $('.wg-fig', box), out = $('.wg-out', box);
+      let raf = 0;
+      const draw = () => {
+        raf = 0;
+        try { fig.innerHTML = spec.fig ? spec.fig(v) : ''; } catch (e) { fig.innerHTML = ''; }
+        if (spec.out) { try { out.innerHTML = spec.out(v); typeset(out); } catch (e) { out.innerHTML = ''; } }
+      };
+      $$('input[type=range]', box).forEach((inp) => inp.addEventListener('input', () => {
+        const k = inp.dataset.k, x = (spec.sl || []).find((y) => y.k === k);
+        v[k] = +inp.value; $(`[data-v="${k}"]`, box).textContent = wfmt(v[k], x.step);
+        if (!raf) raf = requestAnimationFrame(draw);
+      }));
+      typeset($('.wg-ctl', box)); if (spec.intro) typeset($('.wg-in', box));
+      draw();
+    });
+  }
+  function mountSteps(el) {
+    if (!el || !el.querySelectorAll) return;
+    $$('.stp:not(.on)', el).forEach((box) => {
+      box.classList.add('on');
+      const items = $$('.stp-i', box);
+      items.forEach((li, i) => $('.stp-b', li).addEventListener('click', (e) => {
+        e.preventDefault();
+        $('.stp-a', li).hidden = false; e.currentTarget.remove();
+        if (items[i + 1]) items[i + 1].hidden = false;
+        else { const en = $('.stp-end', box); if (en) en.hidden = false; }
+      }));
+    });
+  }
+  /* 豆知識：節（なければ章）の tips から1つ */
+  function pickTip(sec, ch) {
+    let pool = sec && sec.tips && sec.tips.length ? sec.tips : [];
+    if (!pool.length && ch && ch.sections) pool = ch.sections.flatMap((x) => x.tips || []);
+    if (!pool.length) return '';
+    if (pool.length > 1) pool = pool.filter((t) => t !== pickTip.last);
+    return (pickTip.last = pool[Math.floor(Math.random() * pool.length)]);
+  }
+  /* 既存の節に、あとから解説カード・豆知識・くわしい解説を足すための入口 */
+  STAT.extras = [];
+  STAT.addExtra = (x) => STAT.extras.push(x);
+  function applyExtras() {
+    const secs = {};
+    STAT.chapters.forEach((ch) => ch.sections.forEach((sec) => (secs[(ch.course || 'stat') + ':' + sec.id] = sec)));
+    const plain = (t) => String(t || '').replace(/<\/?[a-zA-Z][^>]*>/g, '');
+    STAT.extras.forEach((x) => {
+      const sec = secs[(x.course || 're') + ':' + x.sec];
+      if (!sec) { console.error('extra: section not found', x.sec); return; }
+      (x.add || []).forEach((a) => {
+        const m = /^([a-z]+)(\d+)$/.exec(a.to || 'learn1');
+        const L = m && sec.lessons.filter((l) => l.k === m[1])[+m[2] - 1];
+        if (!L) { console.error('extra: lesson not found', x.sec, a.to); return; }
+        let at = a.at == null ? 'q' : a.at;
+        if (at === 'q') { at = L.items.findIndex(isQ); if (at < 0) at = L.items.length; }
+        else if (at === 'end') at = L.items.length;
+        else if (at === 'start') at = 0;
+        L.items.splice(at, 0, ...a.items);
+      });
+      if (x.tips) sec.tips = (sec.tips || []).concat(x.tips);
+      (x.ex || []).forEach(([frag, e]) => {
+        const qs = sec.lessons.flatMap((l) => l.items.filter(isQ)).filter((q) => plain(q.q || q.text).includes(frag));
+        if (qs.length !== 1) { console.error('extra: ex match', x.sec, frag, qs.length); return; }
+        qs[0].e = e;
+      });
+    });
+  }
 
   /* ---------------- outline & index ---------------- */
   const COURSES = [
     { key: 'stat', name: '統計学', short: '統計', sub: 'OpenIntro Statistics 準拠', pre: '', src: '教科書',
       note: 'OpenIntro Statistics（日本語版）準拠。各節は「解説（確認問題つき）→ 練習 → 発展」の順。' },
     { key: 're', name: '数学の学び直し', short: '学び直し', sub: '中学から高校数学までを順に', pre: 'R', src: '', place: true,
-      note: '中学の計算から高校の微分・積分まで、統計と数学そのものに必要な内容を小さな段差で積み上げます。各節は「解説（読む→確認問題）→ 練習（易しい順）→ 発展」。最初に診断テストを受けると、どこから始めればよいかが分かります。' },
+      note: '中学の計算から高校の微分・積分（数Ⅲまで）、ベクトル・行列、確率分布と統計的な推測まで、統計と数学そのものに必要な内容を小さな段差で積み上げます。各節は「解説（読む→確認問題）→ 練習（易しい順）→ 発展」。最初に診断テストを受けると、どこから始めればよいかが分かります。' },
     { key: 'base', name: '数学の基礎', short: '基礎', sub: '統計を学ぶための数学', pre: 'B', src: '',
       note: '統計を学ぶための数学の準備。高校数学（数II・Bまで）の内容を、統計コースのどこで使うかとセットで整理します。' },
     { key: 'tsk', name: '田崎『数学』', short: '田崎', sub: '物理を学び楽しむために', pre: 'T', src: '本書',
@@ -94,6 +206,13 @@
       [8, '数列とΣ', ['8.1 等差数列と等比数列', '8.2 Σ記号と和の公式', '8.3 漸化式と数学的帰納法']],
       [9, '指数・対数・三角関数', ['9.1 指数の拡張と指数関数', '9.2 対数と対数関数', '9.3 弧度法と三角関数']],
       [10, '微分と積分', ['10.1 極限と微分係数', '10.2 導関数とグラフ', '10.3 積分と面積']],
+      [11, '式と証明・複素数', ['11.1 二項定理と整式の割り算', '11.2 恒等式と不等式の証明', '11.3 複素数と方程式']],
+      [12, '関数と極限', ['12.1 いろいろな関数', '12.2 数列の極限と無限級数', '12.3 関数の極限と e']],
+      [13, '微分法', ['13.1 積・商・合成関数の微分', '13.2 指数・対数・三角関数の微分', '13.3 微分の応用']],
+      [14, '積分法', ['14.1 いろいろな関数の積分と置換積分', '14.2 部分積分と定積分の計算', '14.3 積分の応用（面積・体積・確率）']],
+      [15, 'ベクトル', ['15.1 ベクトルとその演算', '15.2 内積', '15.3 空間ベクトルと n 次元']],
+      [16, '行列', ['16.1 行列とその演算', '16.2 逆行列と連立方程式', '16.3 統計で使う行列']],
+      [17, '確率分布と統計的な推測', ['17.1 確率変数と期待値・分散', '17.2 二項分布と正規分布', '17.3 推定と検定']],
     ],
     base: [
       [1, '数と式', ['1.1 割合・百分率・オッズ', '1.2 累乗と平方根', '1.3 式の変形と不等式', '1.4 丸めと概算']],
@@ -247,14 +366,8 @@
   const courseLessons = (c) => ORDER.filter((L) => L.ch.course === c);
 
   /* ---------------- header ---------------- */
-  function renderHeader() {
-    $('#hdrStreak').innerHTML = ICON.flame + `<b>${streak()}</b><span>日</span>`;
-    $('#hdrXP').innerHTML = ICON.bolt + `<b>${totalXP().toLocaleString()}</b><span>XP</span>`;
-    const g = Math.min(1, todayXP() / (S.goal || 30));
-    $('#hdrGoal').style.setProperty('--g', g);
-    $('#hdrGoal').title = `今日 ${todayXP()} / ${S.goal} XP`;
-    $('#hdrGoal').setAttribute('aria-label', `今日の目標 ${todayXP()} / ${S.goal} XP`);
-  }
+  /* 連続日数・XP・正答率は表示しない（進み具合だけを記録する方針） */
+  function renderHeader() {}
 
   /* ---------------- router ---------------- */
   const VIEWS = { course: viewCourse, review: viewReview, notes: viewNotes, tools: viewTools, me: viewMe };
@@ -275,10 +388,9 @@
     const cls = done(L) ? 'done' : L === cur ? 'current' : 'todo';
     const x = [0, 1, 1.6, 1, 0, -1, -1.6, -1][i % 8];
     const lab = L.k === 'learn' ? `解説${L.title ? '' : ''}${countKind(L) > 1 ? L.id.slice(-1) : ''}` : KIND[L.k];
-    const pct = st && st.b != null ? Math.round(st.b * 100) : null;
     return `<div class="node-w" style="--x:${x}">${L === cur ? '<span class="bubble">ここから</span>' : ''}
       <button class="node ${cls} k-${L.k}" data-lesson="${L.id}" aria-label="${esc(KIND[L.k] + '：' + L.title)}${done(L) ? '（完了）' : ''}">${ICON[L.k]}${done(L) ? `<span class="tick">${ICON.check}</span>` : ''}</button>
-      <span class="node-cap">${esc(lab)}${pct != null && L.k !== 'learn' ? ` · ${pct}%` : ''}</span></div>`;
+      <span class="node-cap">${esc(lab)}</span></div>`;
   }
   const countKind = (L) => L.sec.lessons.filter((x) => x.k === L.k).length;
   function courseNav() {
@@ -290,19 +402,21 @@
   function viewCourse(el) {
     const C = CIDX[curCourse];
     const cur = nextLesson();
-    const tx = todayXP(), g = S.goal || 30;
+    const cls = courseLessons(curCourse), cnd = cls.filter(done).length;
+    const tipSec = cur && cur.sec ? cur.sec : null, tip = pickTip(tipSec, cur && cur.ch);
     const meta = cur ? (cur.k === 'learn' ? `解説カード${pageCount(cur)}枚・確認問題${qCount(cur)}問` : `問題${qCount(cur)}問`) : '';
     const hasPlace = !!(C.place && PLACE[curCourse]), pr = hasPlace && S.P ? S.P[curCourse] : null;
     const needPlace = hasPlace && !pr && cur && !courseLessons(curCourse).some(done);
     const placeLine = hasPlace && !needPlace ? `<p class="place-line">${pr ? `診断テスト：${pr.start ? `第${pr.start}章から` : 'テストした章はすべて合格'}（${new Date(pr.t).toLocaleDateString('ja-JP')}）` : '診断テストで、どこから始めればよいかを確かめられます。'} <button class="linkbtn" data-place="${curCourse}">${pr ? 'やり直す' : '診断テストを受ける'}</button></p>` : '';
     let h = `<section class="today band">
       <div class="today-main">
-        <div class="ring" style="--g:${Math.min(1, tx / g)}" role="img" aria-label="今日 ${tx} / ${g} XP"><b>${tx}</b><span>/ ${g} XP</span></div>
-        <div class="today-txt"><p class="today-k">今日の学習 ・ 連続 ${streak()} 日</p>
-          ${needPlace ? `<h1>まずは診断テストから</h1><p>最大${PLACE[curCourse].items.length}問・15分ほど。できるところは飛ばして、ちょうどよい所から始められます。</p>
+        <div class="ring" style="--g:${cls.length ? cnd / cls.length : 0}" role="img" aria-label="完了 ${cnd} / ${cls.length} レッスン"><b>${cnd}</b><span>/ ${cls.length}</span></div>
+        <div class="today-txt"><p class="today-k">${esc(C.name)} ・ ${cnd ? `${cnd}レッスン完了` : 'これから'}</p>
+          ${needPlace ? `<h1>まずは診断テストから</h1><p>最大${PLACE[curCourse].items.length}問（多くの場合は途中で終わります）。できるところは飛ばして、ちょうどよい所から始められます。</p>
           <div class="hero-act"><button class="btn primary big" data-place="${curCourse}">診断テストを受ける</button><button class="btn big" data-lesson="${cur.id}" data-direct="1">最初から始める</button></div>` : cur ? `<h1>${esc(cur.title)}</h1><p>${esc(cur.sec ? secLab(cur.sec) + ' ' + cur.sec.title : chLab(cur.ch))} ・ ${KIND[cur.k]} ・ ${meta}</p>
           <button class="btn primary big" data-lesson="${cur.id}" data-direct="1">${courseLessons(curCourse).some(done) ? 'つづける' : 'はじめる'}</button>${placeLine}` : `<h1>${courseLessons(curCourse).length ? '公開中のレッスンはすべて完了' : 'このコースは準備中です'}</h1><p>${courseLessons(curCourse).length ? '復習ノートとまとめテストで仕上げましょう。' : '順次追加していきます。'}</p>`}
         </div></div>
+      ${tip ? `<p class="today-tip"><span>豆知識</span>${tip}</p>` : ''}
       <p class="today-note">${esc(C.note)}</p></section>`;
     h = courseNav() + h;
     OUTLINE[curCourse].forEach(([no, title, secs]) => {
@@ -334,7 +448,7 @@
     const meta = [];
     if (L.k === 'learn') meta.push(`解説カード ${pageCount(L)}枚`, `確認問題 ${qCount(L)}問`);
     else meta.push(`問題 ${qCount(L)}問`);
-    if (st && st.d) meta.push(`完了 ${st.n}回` + (L.k !== 'learn' && st.b != null ? `・最高正答率 ${Math.round(st.b * 100)}%` : ''));
+    if (st && st.d) meta.push('完了済み');
     const sheet = $('#sheet');
     sheet.innerHTML = `<div class="sheet-bg" data-close="1"></div><div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="shT">
       <p class="kicker">${esc(L.sec ? secLabG(L.sec) + ' ' + L.sec.title : chLabG(L.ch))} ・ ${KIND[L.k]}</p>
@@ -411,6 +525,7 @@
   /* 解説を見返す：その問題より前にある、同じレッスンの解説カードを重ねて表示 */
   function peekCards(q) {
     const L = q._L; if (!L) return [];
+    if (L.k !== 'learn' && L.sec) return L.sec.lessons.filter((x) => x.k === 'learn').flatMap((x) => x.items.filter((it) => !isQ(it)));
     const idx = L.items.indexOf(q);
     return L.items.slice(0, idx < 0 ? L.items.length : idx).filter((it) => !isQ(it));
   }
@@ -418,7 +533,7 @@
     const cards = peekCards(q); if (!cards.length) return;
     const L = q._L, sheet = $('#sheet');
     sheet.innerHTML = `<div class="sheet-bg" data-close="1"></div><div class="sheet-card peek" role="dialog" aria-modal="true" aria-labelledby="pkT">
-      <p class="kicker">${esc(L.sec ? secLabG(L.sec) + ' ' + L.sec.title : chLabG(L.ch))}</p><h3 id="pkT">${esc(L.title)}</h3>
+      <p class="kicker">${esc(L.sec ? secLabG(L.sec) + ' ' + L.sec.title : chLabG(L.ch))}</p><h3 id="pkT">${esc(L.k === 'learn' ? L.title : 'この節の解説')}</h3>
       <div class="peek-body">${cards.map((c) => `<section class="bk-p">${c.p ? `<h4>${c.p}</h4>` : ''}${c.h || ''}</section>`).join('')}</div>
       <div class="sheet-act"><button class="btn primary" data-close="1">問題に戻る</button></div></div>`;
     sheet.hidden = false;
@@ -622,7 +737,7 @@
       ui.innerHTML = `<div class="ex-row">${q.lhs ? `<span class="ex-lhs">${q.lhs}</span>` : ''}<input class="num-in ex-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="式を入力" placeholder="${esc(q.ph || '例：3x^2 + 2sin(x)')}"></div>
         <div class="ex-keys" aria-label="入力の補助">${keys.map((k) => `<button type="button" class="chip ex-k" data-k="${esc(k)}">${esc(EXKEY[k] || k)}</button>`).join('')}</div>
         <div class="ex-prev" aria-live="polite"></div>
-        <p class="q-note">かけ算は「*」か省略、累乗は「^」、関数の引数はかっこで（例：${vars[0]}^2 sin(${vars[0]})、e^(2${vars[0]})、ln(${vars[0]})、sqrt(${vars[0]})）。使える変数は ${vars.join('、')} です。読み取った式が上に表示されます。</p>`;
+        <p class="q-note">かけ算は「*」か省略、累乗は「^」、関数の引数はかっこで（例：${vars[0]}^2 sin(${vars[0]})、e^(2${vars[0]})、ln(${vars[0]})、sqrt(${vars[0]})）。使える変数は ${vars.join('、')} です。${q.c ? '積分定数 C は入力しなくてかまいません（定数だけの違いは正解として扱います）。' : ''}読み取った式が上に表示されます。</p>`;
       const inp = $('input', ui), prev = $('.ex-prev', ui);
       let tree = null;
       const upd = () => {
@@ -792,11 +907,10 @@
     const pass = chs.filter((no) => res[no].n === res[no].tot && res[no].ok === res[no].tot);
     const start = chs.find((no) => res[no].n > 0 && res[no].ok < res[no].tot) || null;
     S.P[c] = { t: Date.now(), pass, start, res: Object.fromEntries(chs.map((no) => [no, [res[no].ok, res[no].tot, res[no].n]])) };
-    const bonus = XPDONE.place; P.xp += bonus; addXP(bonus); save(true);
+    save(true);
     const first = start ? ORDER.find((x) => x.ch.course === c && x.ch.no === start) : nextLesson(c);
     const lab = (no) => { const r = res[no]; return r.n === 0 ? ['un', '未判定'] : r.ok === r.tot ? ['ok', '合格'] : r.ok > 0 ? ['mid', 'あやふや'] : ['ng', 'これから']; };
     $('.pl-bar i', pl).style.width = '100%';
-    $('.pl-xp b', pl).textContent = P.xp;
     $('.pl-card', pl).innerHTML = `<div class="fin">
       <p class="kicker">診断テスト 完了</p><h2>${start ? `第${start}章「${esc(chTitle(c, start))}」から始めましょう` : 'テストした章はすべて合格でした'}</h2>
       <ul class="place-res">${chs.map((no) => { const [k, t] = lab(no); return `<li class="pr-${k}"><span class="pr-no">第${no}章</span><span class="pr-t">${esc(chTitle(c, no))}</span><span class="pr-s">${t}</span></li>`; }).join('')}</ul>
@@ -819,7 +933,7 @@
     P = { L, q: q0, i: 0, nQ: q0.filter((c) => isQ(c.it)).length, first: 0, xp: 0, missed: [], t0: Date.now(), retry: L.k !== 'learn' && L.k !== 'place', R: null, state: 'idle', fb: fbs, miss: 0 };
     const pl = $('#player');
     pl.hidden = false; document.body.classList.add('playing');
-    pl.innerHTML = `<div class="pl-top"><button class="pl-x" aria-label="レッスンを閉じる">${ICON.cross}</button><div class="pl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="pl-xp">${ICON.bolt}<b>0</b></span></div>
+    pl.innerHTML = `<div class="pl-top"><button class="pl-x" aria-label="レッスンを閉じる">${ICON.cross}</button><div class="pl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
       <div class="pl-body"><div class="pl-card"></div></div>
       <div class="pl-foot"><div class="pl-foot-in"><button class="btn ghost pl-hint" hidden>ヒント</button><button class="btn ghost pl-skip" hidden>わからない</button><button class="btn primary pl-go">つづける</button></div></div>`;
     $('.pl-x', pl).addEventListener('click', quitLesson);
@@ -830,7 +944,7 @@
   }
   async function quitLesson() {
     if (!P) return;
-    if (P.state !== 'end' && P.i > 0) { const ok = await confirmDlg('レッスンを中断しますか？<br>獲得済みの XP と解いた問題の記録は保存されます。', '中断する', '続ける'); if (!ok) return; }
+    if (P.state !== 'end' && P.i > 0) { const ok = await confirmDlg('レッスンを中断しますか？<br>解いた問題の記録は保存されます。', '中断する', '続ける'); if (!ok) return; }
     closePlayer();
   }
   function closePlayer() { P = null; $('#player').hidden = true; $('#player').innerHTML = ''; document.body.classList.remove('playing'); save(true); route(); }
@@ -838,7 +952,6 @@
     const pl = $('#player'), tot = P.q.length, f = Math.min(1, P.i / tot);
     $('.pl-bar i', pl).style.width = (f * 100).toFixed(1) + '%';
     $('.pl-bar', pl).setAttribute('aria-valuenow', Math.round(f * 100));
-    $('.pl-xp b', pl).textContent = P.xp;
   }
   function step() {
     const pl = $('#player'), card = $('.pl-card', pl), body = $('.pl-body', pl), cur = P.q[P.i];
@@ -882,14 +995,15 @@
     cur.done = 1; cur.ok = ok;
     const place = P.L.k === 'place';
     if (!place) record(q, ok);
-    if (ok) { const g = cur.retry ? 5 : XPQ[P.L.k] + (q.lv === 3 && !place ? 5 : 0); P.xp += g; addXP(g); if (!cur.retry && !cur.fb) P.first++; }
+    if (ok) { if (!cur.retry && !cur.fb) P.first++; }
     else { if (!cur.retry && !place) P.missed.push(q); if (P.retry && !cur.retry) P.q.push({ it: q, retry: 1 }); }
     let extra = '';
     if (!cur.retry && !cur.fb && !place) { P.miss = ok ? 0 : P.miss + 1; }
     if (P.miss >= 2 && P.fb && P.fb.length) { P.q.splice(P.i + 1, 0, { it: P.fb.shift(), retry: 0, fb: 1 }); P.miss = 0; extra += '<p class="q-note">続けて間違えたので、次に基本の確認問題を1問はさみます。</p>'; }
     if (place && placeShouldStop()) { P.q = P.q.slice(0, P.i + 1); extra += '<p class="q-note">診断はここまでです。「つづける」で結果を表示します。</p>'; }
     const fb = $('.q-fb', pl);
-    fb.innerHTML = feedbackHTML(q, ok, P.R) + (!ok && P.retry && !cur.retry ? '<p class="q-note">この問題はレッスンの最後にもう一度出題されます。</p>' : '') + extra;
+    fb.innerHTML = feedbackHTML(q, ok, P.R) + (!ok && !place && peekCards(q).length ? '<p class="fb-peek"><button type="button" class="btn sm">解説カードを見返す</button></p>' : '') + (!ok && P.retry && !cur.retry ? '<p class="q-note">この問題はレッスンの最後にもう一度出題されます。</p>' : '') + extra;
+    const fp = $('.fb-peek button', fb); if (fp) fp.addEventListener('click', () => openPeek(q));
     enhance(fb);
     const foot = $('.pl-foot', pl);
     foot.className = 'pl-foot ' + (ok ? 'is-ok' : 'is-ng');
@@ -903,22 +1017,17 @@
     const pl = $('#player'), L = P.L;
     P.state = 'end';
     if (L.k === 'place') return placeFinish();
-    const acc = P.nQ ? P.first / P.nQ : 1;
-    const bonus = XPDONE[L.k] || 5;
-    P.xp += bonus; addXP(bonus);
-    if (L.id && LIDX[L.id]) { const o = S.L[L.id] || { n: 0, b: 0 }; S.L[L.id] = { d: 1, b: Math.max(o.b || 0, acc), n: (o.n || 0) + 1, t: Date.now() }; }
+    if (L.id && LIDX[L.id]) { const o = S.L[L.id] || { n: 0 }; S.L[L.id] = { d: 1, n: (o.n || 0) + 1, t: Date.now() }; }
     save(true);
-    const mins = Math.max(1, Math.round((Date.now() - P.t0) / 60000));
-    const goalHit = todayXP() >= S.goal && todayXP() - P.xp < S.goal;
+    const tip = pickTip(L.sec, L.ch);
     $('.pl-bar i', pl).style.width = '100%';
-    $('.pl-xp b', pl).textContent = P.xp;
     $('.pl-card', pl).innerHTML = `<div class="fin">
       <div class="burst" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
-      <p class="kicker">${esc(KIND[L.k])} 完了</p><h2>${esc(L.title)}</h2>
-      <div class="fin-stats"><div><b>+${P.xp}</b><span>XP</span></div>${P.nQ ? `<div><b>${Math.round(acc * 100)}%</b><span>1回目の正答率</span></div>` : ''}<div><b>${mins}</b><span>分</span></div></div>
-      ${goalHit ? '<p class="fin-goal">今日の目標を達成しました。</p>' : ''}
-      ${P.missed.length ? `<div class="fin-miss"><h3>間違えた問題（復習ノートに入りました）</h3><ul>${P.missed.map((q) => `<li>${esc(strip(q.q || q.text || '').slice(0, 70))}…</li>`).join('')}</ul></div>` : P.nQ ? '<p class="fin-goal">全問、1回目で正解でした。</p>' : ''}
+      <p class="kicker">${esc(KIND[L.k])} おわり</p><h2>${esc(L.title)}</h2>
+      ${tip ? `<aside class="tip fin-tip"><span class="tag">ひとこと豆知識</span><div>${tip}</div></aside>` : ''}
+      ${P.missed.length ? `<div class="fin-miss"><h3>あとで見直すとよい問題（復習ノートに入れました）</h3><ul>${P.missed.map((q) => `<li>${esc(strip(q.q || q.text || '').slice(0, 70))}…</li>`).join('')}</ul></div>` : ''}
       ${L.k === 'learn' && L.sec ? nextHint(L) : ''}</div>`;
+    enhance($('.pl-card', pl));
     const foot = $('.pl-foot', pl); foot.className = 'pl-foot';
     $('.pl-hint', pl).hidden = $('.pl-skip', pl).hidden = true;
     const go = $('.pl-go', pl); go.textContent = 'コースに戻る'; go.disabled = false; go.focus();
@@ -959,7 +1068,7 @@
       const R = mountQ(q, $('.q', box), (r) => (btn.disabled = !r), { book: true });
       btn.addEventListener('click', () => {
         if (!R.ready()) return;
-        const ok = R.grade(); record(q, ok); if (ok) addXP(5); save(); renderHeader();
+        const ok = R.grade(); record(q, ok); save();
         $('.q-fb', box).innerHTML = feedbackHTML(q, ok, R); enhance($('.q-fb', box)); btn.remove();
       });
     });
@@ -975,8 +1084,8 @@
       <button class="btn" data-mix="1" ${mixPool.length >= 4 ? '' : 'disabled'}>おまかせ練習（終えた節から10問）</button></div></section><section class="list">`;
     if (!wrong.length) h += '<p class="empty">復習ノートは空です。レッスンで間違えた問題が自動で入ります。</p>';
     wrong.forEach((q) => {
-      const r = S.Q[q.id], sec = q._L && q._L.sec;
-      h += `<div class="rv"><div class="rv-t"><p class="kicker">${sec ? esc(secLabG(sec) + ' ' + sec.title) : '章末'} ・ 正解 ${r.ok}/${r.n}回</p><p>${esc(strip(q.q || q.text || '').slice(0, 90))}</p></div><button class="btn sm" data-one="${esc(q.id)}">解く</button></div>`;
+      const sec = q._L && q._L.sec;
+      h += `<div class="rv"><div class="rv-t"><p class="kicker">${sec ? esc(secLabG(sec) + ' ' + sec.title) : '章末'}</p><p>${esc(strip(q.q || q.text || '').slice(0, 90))}</p></div><button class="btn sm" data-one="${esc(q.id)}">解く</button></div>`;
     });
     el.innerHTML = h + '</section>';
     const run = (items, title, k) => startLesson(null, { k: k || 'review', id: null, title, items, sec: null, ch: null });
@@ -1169,29 +1278,25 @@
 
   /* ---------------- me (record & settings) ---------------- */
   function viewMe(el) {
-    const ls = ORDER, nd = ls.filter(done).length;
-    const qs = Object.values(S.Q), ans = qs.reduce((s, r) => s + r.n, 0), okc = qs.reduce((s, r) => s + r.ok, 0);
-    const days = []; const d = new Date(); d.setDate(d.getDate() - 13);
-    for (let i = 0; i < 14; i++) { days.push([ymd(d), S.xp[ymd(d)] || 0]); d.setDate(d.getDate() + 1); }
-    const mx = Math.max(S.goal, ...days.map((x) => x[1]));
-    el.innerHTML = `<section class="band page-h"><h1>学習の記録</h1></section>
-      <section class="stats"><div><b>${streak()}</b><span>連続日数</span></div><div><b>${totalXP().toLocaleString()}</b><span>合計 XP</span></div><div><b>${nd}/${ls.length}</b><span>完了レッスン</span></div><div><b>${ans ? Math.round((100 * okc) / ans) : 0}%</b><span>正答率（${ans}回答）</span></div></section>
-      <section class="tool"><h2>コース別の進み具合</h2>${COURSES.map((c) => { const ls = courseLessons(c.key), n2 = ls.filter(done).length; return `<div class="cprog"><span>${esc(c.name)}</span><div class="meter"><i style="width:${ls.length ? (100 * n2) / ls.length : 0}%"></i></div><b>${n2}/${ls.length}</b></div>`; }).join('')}</section>
-      <section class="tool"><h2>この2週間の XP</h2><div class="days">${days.map(([k, v]) => `<div class="day${v >= S.goal ? ' hit' : ''}" title="${k}: ${v} XP"><i style="height:${(100 * v) / mx}%"></i><span>${+k.slice(8)}</span></div>`).join('')}</div>
-      <p class="q-note">線は1日の目標（${S.goal} XP）。目標を超えた日は色が濃くなります。</p></section>
-      <section class="tool"><h2>1日の目標</h2><div class="chips-row">${[20, 30, 50, 80].map((g) => `<button class="chip ${S.goal === g ? 'on' : ''}" data-goal="${g}">${g} XP</button>`).join('')}</div>
-      <p class="q-note">目安：確認問題・練習問題1問 10 XP、発展問題 20〜25 XP、レッスン完了ボーナス 10〜20 XP。</p></section>
+    const where = (c) => {
+      const ls = courseLessons(c), dn = ls.filter(done);
+      if (!dn.length) return 'まだ始めていません';
+      const last = dn.slice().sort((a, b) => ((S.L[b.id] || {}).t || 0) - ((S.L[a.id] || {}).t || 0))[0];
+      const nx = nextLesson(c);
+      return `最後に終えたレッスン：${esc(last.sec ? secLab(last.sec) + ' ' + last.sec.title : chLab(last.ch))}「${esc(last.title)}」${nx ? `<br>次：${esc(nx.sec ? secLab(nx.sec) + ' ' + nx.sec.title : chLab(nx.ch))}「${esc(nx.title)}」` : '<br>公開中のレッスンはすべて終えました'}`;
+    };
+    el.innerHTML = `<section class="band page-h"><h1>学習の記録</h1><p>どこまで進んだかだけを記録しています。</p></section>
+      <section class="tool"><h2>コース別の進み具合</h2>${COURSES.map((c) => { const ls = courseLessons(c.key), n2 = ls.filter(done).length; return `<div class="cprog"><span>${esc(c.name)}</span><div class="meter"><i style="width:${ls.length ? (100 * n2) / ls.length : 0}%"></i></div><b>${n2}/${ls.length}</b></div><p class="cwhere">${where(c.key)}</p>`; }).join('')}</section>
       <section class="tool"><h2>保存</h2><p>状態：<b id="syncState">${SYNCTXT[sync]}</b></p>
       <div class="sheet-act"><button class="btn" data-export="1">進捗データをコピー</button><button class="btn" data-import="1">進捗データを貼り付けて復元</button><button class="btn ghost danger" data-reset="1">記録をすべて消す</button></div>
       <textarea class="tool-in" rows="3" hidden aria-label="進捗データ"></textarea></section>`;
-    $$('[data-goal]', el).forEach((b) => b.addEventListener('click', () => { S.goal = +b.dataset.goal; save(); route(); }));
     const ta = $('textarea', el);
     $('[data-export]', el).addEventListener('click', async () => { ta.hidden = false; ta.value = JSON.stringify(S); try { await navigator.clipboard.writeText(ta.value); toast('コピーしました'); } catch (e) { ta.select(); toast('テキストを選択しました。コピーしてください'); } });
     $('[data-import]', el).addEventListener('click', async () => {
       if (ta.hidden) { ta.hidden = false; ta.value = ''; ta.placeholder = 'コピーした進捗データを貼り付けて、もう一度ボタンを押してください'; ta.focus(); return; }
-      try { const o = JSON.parse(ta.value); if (!o || typeof o !== 'object' || !o.xp) throw 0; S = merge(S, o); save(true); toast('復元しました'); route(); } catch (e) { toast('読み込めませんでした'); }
+      try { const o = JSON.parse(ta.value); if (!o || typeof o !== 'object' || !(o.L || o.xp)) throw 0; S = merge(S, o); save(true); toast('復元しました'); route(); } catch (e) { toast('読み込めませんでした'); }
     });
-    $('[data-reset]', el).addEventListener('click', async () => { if (await confirmDlg('XP・完了記録・復習ノートをすべて消します。元に戻せません。', '消す', 'やめる')) { S = fresh(); save(true); route(); toast('記録を消しました'); } });
+    $('[data-reset]', el).addEventListener('click', async () => { if (await confirmDlg('完了記録・復習ノート・診断テストの結果をすべて消します。元に戻せません。', '消す', 'やめる')) { S = fresh(); save(true); route(); toast('記録を消しました'); } });
   }
 
   /* ---------------- global events ---------------- */
@@ -1232,6 +1337,7 @@
     }
   }
   STAT.start = function () {
+    applyExtras();
     buildIndex();
     buildPlacements();
     route();

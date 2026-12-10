@@ -53,7 +53,7 @@
               <p>\(x^2 - 5x + 6 = 0 \Rightarrow (x - 2)(x - 3) = 0 \Rightarrow x = 2, 3\)。</p>
               <ul><li>\(x^2 = 16 \Rightarrow x = \pm 4\)（負の解を忘れない）。</li><li>\((x - 3)^2 = 5 \Rightarrow x - 3 = \pm\sqrt5 \Rightarrow x = 3 \pm \sqrt5\)。</li></ul>
               <div class="box warn"><span class="tag">注意</span><p>\(x^2 = 3x\) の両辺を x で割ると x = 3 だけになり、x = 0 を失います。\(x(x - 3) = 0\) と因数分解するのが正解。</p></div>` },
-            { p: '解の公式と判別式', h: R`<div class="box key"><span class="tag">解の公式</span>\[ax^2 + bx + c = 0 \ (a \ne 0) \quad\Rightarrow\quad x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}\]</div>
+            { p: '解の公式と判別式', h: R`<div class="box key"><span class="tag">解の公式</span>\[ax^2 + bx + c = 0 \ (a \ne 0) \qquad \Rightarrow \ x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}\]</div>
               <p>√ の中の \(D = b^2 - 4ac\) を<b>判別式</b>といいます。</p>
               ${T([['D の符号', '実数解'], ['D > 0', '異なる2つ'], ['D = 0', '1つ（重解）'], ['D < 0', 'なし']], { cap: '判別式と解の個数' })}` },
             { t: 'mc', q: R`\(x^2 - 5x + 6 = 0\) の解はどれですか。`, o: ['x = 2, 3', 'x = −2, −3', 'x = 1, 6', 'x = 5, 6'], a: 0, e: R`\((x - 2)(x - 3) = 0\)。`, lv: 1 },
@@ -86,7 +86,7 @@
             { p: '向きが変わるとき', h: R`<ul><li>両辺に同じ数を足す・引く：向きはそのまま。</li><li>両辺に<b>正の数</b>を掛ける・割る：向きはそのまま。</li><li>両辺に<b>負の数</b>を掛ける・割る：<b>向きが逆</b>になる。</li></ul>
               <p>例：\(-3x > 6\) の両辺を −3 で割ると \(x < -2\)。（x = −3 を入れると 9 > 6 で正しく、x = 0 では 0 > 6 で誤り、と確かめられます。）</p>
               <p><b>連立不等式</b>は、それぞれの解の<b>共通部分</b>：\(x > -2\) かつ \(x \le 3\) なら \(-2 < x \le 3\)。</p>` },
-            { p: '絶対値の不等式', h: R`<div class="box key"><span class="tag">絶対値（r > 0）</span>\[|x - a| \le r \iff a - r \le x \le a + r, \qquad |x - a| \ge r \iff x \le a - r \text{ または } x \ge a + r\]</div>
+            { p: '絶対値の不等式', h: R`<div class="box key"><span class="tag">絶対値（r > 0）</span>\[|x - a| \le r \iff a - r \le x \le a + r\]<p>反対に \(|x - a| \ge r \iff x \le a - r\) または \(x \ge a + r\)。</p></div>
               <p>|x − a| は「x と a の距離」。「a から距離 r 以内」が \(a - r \le x \le a + r\) です。</p>
               <p>統計の信頼区間「0.42 ± 0.03」は、\(|p - 0.42| \le 0.03\)、つまり \(0.39 \le p \le 0.45\) のことです。</p>` },
             { t: 'mc', q: R`\(-3x > 6\) を解くとどうなりますか。`, o: ['x < −2', 'x > −2', 'x < 2', 'x > 2'], a: 0, e: '負の数で割ると不等号の向きが逆になります。', lv: 1 },
