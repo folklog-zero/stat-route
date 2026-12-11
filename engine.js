@@ -19,11 +19,13 @@
   const today = () => ymd(new Date());
   const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
   const isQ = (it) => it && typeof it.t === 'string';
-  const KIND = { learn: '解説', practice: '練習', adv: '発展', test: 'まとめテスト', review: '復習', place: '診断テスト' };
+  const KIND = { learn: '解説', practice: '練習', drill: 'ドリル', chk: '腕試し', adv: '発展', test: 'まとめテスト', review: '復習', place: '診断テスト', rv3: 'おさらい' };
   const XPQ = { learn: 10, practice: 10, adv: 20, test: 10, review: 10, mix: 10, place: 5 };
   const XPDONE = { learn: 10, practice: 10, adv: 15, test: 20, review: 5, mix: 5, place: 20 };
 
   const ICON = {
+    chk: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+    drill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M18.2 2.8v4h-4M5.8 21.2v-4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     learn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.3-5.5-1.3-9 .7-3.5-2-6.5-2-9-.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v13.7" stroke="currentColor" stroke-width="1.8"/></svg>',
     practice: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L16.5 4.1a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.5 6.1l3.4 3.4" stroke="currentColor" stroke-width="1.8"/></svg>',
     adv: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 20 9 8.5l4 6.5 2.5-3.8L21.5 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 8.5V3.5l4 1.6-4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
@@ -145,7 +147,21 @@
   /* 既存の節に、あとから解説カード・豆知識・くわしい解説を足すための入口 */
   STAT.extras = [];
   STAT.addExtra = (x) => STAT.extras.push(x);
+  const PRE = {};
+  STAT.prereq = (m) => Object.assign(PRE, m);
+  function preLinks(sec) {
+    const ps = (PRE[sec.id] || []).map((id) => SIDX[id]).filter(Boolean);
+    return ps.map((p) => `<a class="pre-a" href="${readHref(p.id)}">${esc(secLab(p))} ${esc(p.title)}</a>`).join('');
+  }
+  STAT.secAdds = [];
+  STAT.addSections = (x) => STAT.secAdds.push(x);
   function applyExtras() {
+    STAT.secAdds.forEach((x) => {
+      const ch = STAT.chapters.find((c) => (c.course || 'stat') === (x.course || 're') && c.no === x.no);
+      if (!ch) { console.error('addSections: chapter not found', x.no); return; }
+      x.sections.forEach((sec) => sec.lessons.forEach((L) => (L.items = L.items || [])));
+      ch.sections.unshift(...x.sections);
+    });
     const secs = {};
     STAT.chapters.forEach((ch) => ch.sections.forEach((sec) => (secs[(ch.course || 'stat') + ':' + sec.id] = sec)));
     const plain = (t) => String(t || '').replace(/<\/?[a-zA-Z][^>]*>/g, '');
@@ -162,6 +178,7 @@
         else if (at === 'start') at = 0;
         L.items.splice(at, 0, ...a.items);
       });
+      (x.lessons || []).forEach((nl) => { nl.items = nl.items || []; if (nl.pos === 'start') { sec.lessons.unshift(nl); return; } const i = nl.pos === 'end' ? -1 : sec.lessons.findIndex((l) => l.k === 'adv'); sec.lessons.splice(i < 0 ? sec.lessons.length : i, 0, nl); });
       if (x.tips) sec.tips = (sec.tips || []).concat(x.tips);
       (x.ex || []).forEach(([frag, e]) => {
         const qs = sec.lessons.flatMap((l) => l.items.filter(isQ)).filter((q) => plain(q.q || q.text).includes(frag));
@@ -176,7 +193,7 @@
     { key: 'stat', name: '統計学', short: '統計', sub: 'OpenIntro Statistics 準拠', pre: '', src: '教科書',
       note: 'OpenIntro Statistics（日本語版）準拠。各節は「解説（確認問題つき）→ 練習 → 発展」の順。' },
     { key: 're', name: '数学の学び直し', short: '学び直し', sub: '中学から高校数学までを順に', pre: 'R', src: '', place: true,
-      note: '中学の計算から高校の微分・積分（数Ⅲまで）、ベクトル・行列、確率分布と統計的な推測まで、統計と数学そのものに必要な内容を小さな段差で積み上げます。各節は「解説（読む→確認問題）→ 練習（易しい順）→ 発展」。最初に診断テストを受けると、どこから始めればよいかが分かります。' },
+      note: '中学の計算から高校の微分・積分（数Ⅲまで）、ベクトル・行列、確率分布と統計的な推測まで、統計と数学そのものに必要な内容を小さな段差で積み上げます。各節は「解説（読む→確認問題）→ 練習 → ドリル（数字が毎回変わる計算練習）→ 発展」。第2〜7章は、中学の範囲（x.0a などの節）から始まります。最初に診断テストを受けると、どこから始めればよいかが分かります。' },
     { key: 'base', name: '数学の基礎', short: '基礎', sub: '統計を学ぶための数学', pre: 'B', src: '',
       note: '統計を学ぶための数学の準備。高校数学（数II・Bまで）の内容を、統計コースのどこで使うかとセットで整理します。' },
     { key: 'tsk', name: '田崎『数学』', short: '田崎', sub: '物理を学び楽しむために', pre: 'T', src: '本書',
@@ -260,6 +277,8 @@
           sec.lessons.forEach((L) => {
             cnt[L.k] = (cnt[L.k] || 0) + 1;
             L.id = `${sec.id}-${L.k}${cnt[L.k]}`; L.sec = sec; L.ch = ch;
+            if (L.k === 'drill') { L.n = L.n || 8; L.items = L.items || []; L.sub = L.sub || (L.mix ? 'いろいろな節の問題が混ざって出ます。どの解き方を使うかを自分で決める練習です。' : '数字は毎回変わります。何度やってもかまいません。'); }
+            if (L.k === 'chk') { L.n = L.n || 5; L.items = L.items || []; L.sub = L.sub || 'この節の内容がすでに身についているかを確かめます。全問正解なら、この節は完了扱いにして先へ進めます（あとで「おさらい」に出ます）。'; }
             ORDER.push(L); LIDX[L.id] = L;
             L.items.forEach((it) => {
               if (!isQ(it)) return;
@@ -277,12 +296,12 @@
       } catch (e) { console.error('chapter load error', ch && ch.no, e); }
     });
   }
-  const qCount = (L) => (L.k === 'test' ? Math.min(12, L.pool.length) : L.items.filter((x) => isQ(x) && !x.fb).length);
+  const qCount = (L) => (L.k === 'test' ? Math.min(12, L.pool.length) : L.k === 'drill' || L.k === 'chk' ? L.n : L.items.filter((x) => isQ(x) && !x.fb).length);
   const pageCount = (L) => L.items.filter((x) => !isQ(x)).length;
 
   /* ---------------- state & persistence ---------------- */
   const KEY = 'statroute:v1';
-  const fresh = () => ({ v: 1, xp: {}, L: {}, Q: {}, P: {}, goal: 30, upd: 0 });
+  const fresh = () => ({ v: 1, xp: {}, L: {}, Q: {}, P: {}, R: {}, goal: 30, upd: 0 });
   let S = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* no storage */ }
   let sync = 'local', remote = null, busy = false, dirty = false, pushT = null;
@@ -296,6 +315,7 @@
       for (const [k, v] of Object.entries(src.L || {})) { const c = o.L[k]; o.L[k] = c ? { d: Math.max(c.d || 0, v.d || 0), b: Math.max(c.b || 0, v.b || 0), n: Math.max(c.n || 0, v.n || 0), t: Math.max(c.t || 0, v.t || 0) } : Object.assign({}, v); }
       for (const [k, v] of Object.entries(src.Q || {})) { const c = o.Q[k]; o.Q[k] = !c || (v.t || 0) > (c.t || 0) ? Object.assign({}, v) : c; }
       for (const [k, v] of Object.entries(src.P || {})) { const c = o.P[k]; o.P[k] = !c || (v.t || 0) > (c.t || 0) ? JSON.parse(JSON.stringify(v)) : c; }
+      for (const [k, v] of Object.entries(src.R || {})) { const c = o.R[k]; o.R[k] = !c || (v.t || 0) > (c.t || 0) ? Object.assign({}, v) : c; }
     }
     return o;
   }
@@ -353,17 +373,92 @@
     return k;
   }
   function record(q, ok) {
+    if (q.gen && ok && !S.Q[q.id]) return;
     const r = S.Q[q.id] || (S.Q[q.id] = { n: 0, ok: 0, st: 0, w: 0 });
     r.n++; r.t = Date.now(); r.last = ok ? 1 : 0;
     if (ok) { r.ok++; r.st++; if (r.w && r.st >= 2) r.w = 0; } else { r.st = 0; r.w = 1; }
   }
-  const done = (L) => !!(S.L[L.id] && S.L[L.id].d);
+  const done = (L) => !!(S.L[L.id] && S.L[L.id].d) || (L.k === 'chk' && !!L.sec && L.sec.lessons.some((x) => x !== L && S.L[x.id] && S.L[x.id].d));
   const placedPass = (c) => new Set((S.P && S.P[c] && S.P[c].pass) || []);
   const nextLesson = (c) => {
     const k = c || curCourse, pass = placedPass(k);
     return ORDER.find((L) => L.ch.course === k && !done(L) && !pass.has(L.ch.no)) || ORDER.find((L) => L.ch.course === k && !done(L)) || null;
   };
   const courseLessons = (c) => ORDER.filter((L) => L.ch.course === c);
+
+  /* ---------------- ドリル（自動生成の練習問題） ---------------- */
+  const GEN = {};
+  STAT.gen = (name, fn) => { GEN[name] = fn; };
+  const RNG = (seed) => {
+    let a = seed >>> 0;
+    const r = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    r.int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+    r.nz = (lo, hi) => { let v; do v = r.int(lo, hi); while (v === 0); return v; };
+    r.pick = (arr) => arr[Math.floor(r() * arr.length)];
+    r.sh = (arr) => { const o = arr.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
+    return r;
+  };
+  STAT.RNG = RNG;
+  const newSeed = () => 1 + Math.floor(Math.random() * 2e9);
+  function makeQ(L, name, seed) {
+    if (!GEN[name]) return null;
+    let q;
+    try { q = GEN[name](RNG(seed)); } catch (e) { console.error('gen error', name, seed, e); return null; }
+    if (!q) return null;
+    q.id = `g|${L.id}|${name}|${seed}`; q._L = L; q.gen = name;
+    QIDX[q.id] = q;
+    return q;
+  }
+  const getQ = (id) => { if (QIDX[id]) return QIDX[id]; const m = /^g\|([^|]+)\|([^|]+)\|(\d+)$/.exec(id); return m && LIDX[m[1]] ? makeQ(LIDX[m[1]], m[2], +m[3]) : null; };
+  function makeDrill(L) {
+    const gens = (L.gen || []).filter((g) => GEN[g]), n = L.n || 8, out = [], seen = new Set();
+    if (!gens.length) return out;
+    for (let i = 0; i < n; i++) {
+      let g = gens[Math.min(gens.length - 1, Math.floor((i * gens.length) / n))];
+      if (L.mix) { do g = gens[Math.floor(Math.random() * gens.length)]; while (gens.length > 1 && out.length && out[out.length - 1].gen === g); }
+      let q = null;
+      for (let k = 0; k < 8; k++) { q = makeQ(L, g, newSeed()); if (q && !seen.has(q.q + '|' + (q.text || ''))) break; }
+      if (q) { seen.add(q.q + '|' + (q.text || '')); out.push(q); }
+    }
+    return out;
+  }
+  const secDrills = (sec) => sec.lessons.filter((L) => L.k === 'drill' && (L.gen || []).some((g) => GEN[g]));
+
+  /* ---------------- おさらい（間隔をあけた復習。数字は出さない） ---------------- */
+  const DAY = 86400000, IV = [1, 3, 7, 14, 30, 60], SLACK = 3 * 3600000;
+  function rvSecs(c) {
+    const now = Date.now(), out = [];
+    const secs = ORDER.filter((L) => L.sec && L.ch.course === c).map((L) => L.sec).filter((x, i, a) => a.indexOf(x) === i);
+    secs.forEach((sec) => {
+      let r = S.R[sec.id];
+      if (!r) {
+        const ds = sec.lessons.filter((L) => (L.k === 'practice' || L.k === 'drill') && done(L));
+        if (!ds.length) return;
+        r = { due: Math.max(...ds.map((L) => S.L[L.id].t || 0)) + DAY - SLACK };
+      }
+      if (r.due <= now) out.push([sec, r.due]);
+    });
+    return out.sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  }
+  function rvQuestion(sec) {
+    const ds = secDrills(sec);
+    if (ds.length) { const L = ds[Math.floor(Math.random() * ds.length)], g = L.gen.filter((x) => GEN[x]); return makeQ(L, g[Math.floor(Math.random() * g.length)], newSeed()); }
+    const pool = sec.lessons.filter((L) => L.k === 'practice').flatMap((L) => L.items.filter((it) => isQ(it) && !it.fb));
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+  }
+  function startRv3(c) {
+    const items = [];
+    rvSecs(c).slice(0, 3).forEach((sec) => { const q = rvQuestion(sec); if (q) items.push([q, sec.id]); });
+    if (!items.length) return;
+    startLesson(null, { k: 'rv3', id: null, title: 'おさらい', items: items.map((x) => x[0]), rvs: items.map((x) => x[1]), sec: null, ch: null });
+  }
+  function rvMark(sid, ok) {
+    const now = Date.now(), r = S.R[sid] || { s: 0 };
+    if (ok) { r.s = Math.min((r.s || 0) + 1, IV.length - 1); r.due = now + IV[r.s] * DAY - SLACK; }
+    else { r.s = 0; r.due = now + DAY - SLACK; }
+    r.t = now; S.R[sid] = r;
+  }
+  function rvStart(sec) { if (sec && !S.R[sec.id]) S.R[sec.id] = { s: 0, due: Date.now() + DAY - SLACK, t: Date.now() }; }
 
   /* ---------------- header ---------------- */
   /* 連続日数・XP・正答率は表示しない（進み具合だけを記録する方針） */
@@ -407,6 +502,8 @@
     const meta = cur ? (cur.k === 'learn' ? `解説カード${pageCount(cur)}枚・確認問題${qCount(cur)}問` : `問題${qCount(cur)}問`) : '';
     const hasPlace = !!(C.place && PLACE[curCourse]), pr = hasPlace && S.P ? S.P[curCourse] : null;
     const needPlace = hasPlace && !pr && cur && !courseLessons(curCourse).some(done);
+    const rvN = Math.min(3, rvSecs(curCourse).length);
+    const rvBox = rvN ? `<div class="rv3-box"><p><span>おさらい</span>前に終えた節から${rvN}問。少し間をあけて思い出すと、忘れにくくなります。やらなくても何も起きません。</p><button class="btn" data-rv3="${curCourse}">おさらいする</button></div>` : '';
     const placeLine = hasPlace && !needPlace ? `<p class="place-line">${pr ? `診断テスト：${pr.start ? `第${pr.start}章から` : 'テストした章はすべて合格'}（${new Date(pr.t).toLocaleDateString('ja-JP')}）` : '診断テストで、どこから始めればよいかを確かめられます。'} <button class="linkbtn" data-place="${curCourse}">${pr ? 'やり直す' : '診断テストを受ける'}</button></p>` : '';
     let h = `<section class="today band">
       <div class="today-main">
@@ -416,6 +513,7 @@
           <div class="hero-act"><button class="btn primary big" data-place="${curCourse}">診断テストを受ける</button><button class="btn big" data-lesson="${cur.id}" data-direct="1">最初から始める</button></div>` : cur ? `<h1>${esc(cur.title)}</h1><p>${esc(cur.sec ? secLab(cur.sec) + ' ' + cur.sec.title : chLab(cur.ch))} ・ ${KIND[cur.k]} ・ ${meta}</p>
           <button class="btn primary big" data-lesson="${cur.id}" data-direct="1">${courseLessons(curCourse).some(done) ? 'つづける' : 'はじめる'}</button>${placeLine}` : `<h1>${courseLessons(curCourse).length ? '公開中のレッスンはすべて完了' : 'このコースは準備中です'}</h1><p>${courseLessons(curCourse).length ? '復習ノートとまとめテストで仕上げましょう。' : '順次追加していきます。'}</p>`}
         </div></div>
+      ${rvBox}
       ${tip ? `<p class="today-tip"><span>豆知識</span>${tip}</p>` : ''}
       <p class="today-note">${esc(C.note)}</p></section>`;
     h = courseNav() + h;
@@ -698,8 +796,142 @@
     return { parse, tex, ev, same };
   })();
   STAT.EXPR = EXPR;
+  /* 自動生成の問題で使う、数と式の書き方（LaTeX 文字列を返す） */
+  const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
+  const F = {
+    gcd,
+    p: (v) => (v < 0 ? `(${v})` : String(v)),
+    s: (v) => (v < 0 ? ` - ${-v}` : ` + ${v}`),
+    fr(n, d) { if (d < 0) { n = -n; d = -d; } const g = gcd(n, d); n /= g; d /= g; return d === 1 ? String(n) : `${n < 0 ? '-' : ''}\\frac{${Math.abs(n)}}{${d}}`; },
+    frs(n, d) { if (d < 0) { n = -n; d = -d; } return n < 0 ? ` - ${F.fr(-n, d)}` : ` + ${F.fr(n, d)}`; },
+    frp(n, d) { const t = F.fr(n, d); return n * d < 0 ? `\\left(${t}\\right)` : t; },
+    frt(n, d) { if (d < 0) { n = -n; d = -d; } const g = gcd(n, d); n /= g; d /= g; return d === 1 ? String(n) : `${n}/${d}`; },
+    poly(cs, v) {
+      v = v || 'x'; const deg = cs.length - 1; let out = '';
+      cs.forEach((c, i) => {
+        if (!c) return;
+        const k = deg - i, a = Math.abs(c), body = k === 0 ? String(a) : `${a === 1 ? '' : a}${v}${k > 1 ? '^' + k : ''}`;
+        out += out ? (c < 0 ? ` - ${body}` : ` + ${body}`) : (c < 0 ? `-${body}` : body);
+      });
+      return out || '0';
+    },
+    term: (c, v) => (c === 1 ? v : c === -1 ? `-${v}` : `${c}${v}`),
+    xp: (a, v) => (a === 0 ? v || 'x' : `(${v || 'x'}${F.s(a)})`),
+    /* 空欄問題の本文用（Unicode。− と ² を使う） */
+    us: (v) => (v < 0 ? ` − ${-v}` : ` + ${v}`),
+    un: (v) => (v < 0 ? `−${-v}` : String(v)),
+    upoly(cs, v) {
+      v = v || 'x'; const deg = cs.length - 1, sup = ['', '', '²', '³', '⁴']; let out = '';
+      cs.forEach((c, i) => {
+        if (!c) return;
+        const k = deg - i, a = Math.abs(c), body = k === 0 ? String(a) : `${a === 1 ? '' : a}${v}${k === 1 ? '' : sup[k] || '^' + k}`;
+        out += out ? (c < 0 ? ` − ${body}` : ` + ${body}`) : (c < 0 ? `−${body}` : body);
+      });
+      return out || '0';
+    },
+  };
+  STAT.F = F;
   const EXKEY = { '*': '×', '/': '÷', 'sin(': 'sin', 'cos(': 'cos', 'tan(': 'tan', 'e^(': 'e^( )', 'ln(': 'ln', 'sqrt(': '√', pi: 'π', 'exp(': 'exp', 'arctan(': 'arctan', 'arcsin(': 'arcsin', 'sinh(': 'sinh', 'cosh(': 'cosh' };
+  function formOK(tree, q) {
+    const u = (n) => (n && n.op === 'par' ? u(n.a) : n);
+    const hasVar = (n) => !!n && typeof n === 'object' && (n.op === 'var' || hasVar(n.a) || hasVar(n.b));
+    if (q.form === 'sum') {
+      let bad = false;
+      const walk = (n) => { if (!n || typeof n !== 'object') return; if (n.op === 'par' && hasVar(n.a) && ['+', '-'].includes(u(n.a).op)) bad = true; walk(n.a); walk(n.b); };
+      walk(tree); return !bad;
+    }
+    if (q.form === 'prod') {
+      let t = u(tree); if (t.op === 'neg') t = u(t.a);
+      if (!['*', '^'].includes(t.op)) return false;
+      const cnt = (n) => { n = u(n); if (n.op === '*') return cnt(n.a) + cnt(n.b); if (n.op === 'neg') return cnt(n.a); if (n.op === '^' && u(n.b).op === 'num') return cnt(n.a) * u(n.b).v; return hasVar(n) ? 1 : 0; };
+      return cnt(t) >= (q.nf || 2);
+    }
+    return true;
+  }
+  const FORMMSG = { sum: '式の値は合っていますが、かっこが残っています。かっこを外して、同類項をまとめた形にしてください。', prod: '式の値は合っていますが、因数分解した形（かけ算の形）になっていません。' };
+  const numTxt = (v) => (Number.isInteger(v) ? String(v) : String(+(+v).toFixed(8)));
+  function latticeSVG(q, picks, opt) {
+    const [x0, x1] = q.xr || [-5, 5], [y0, y1] = q.yr || [-5, 5];
+    const W = 300, pad = 24, sx = (W - 2 * pad) / (x1 - x0), H = Math.round(2 * pad + (y1 - y0) * sx);
+    const X = (x) => (pad + (x - x0) * sx).toFixed(1), Y = (y) => (H - pad - (y - y0) * sx).toFixed(1);
+    let g = '';
+    for (let x = Math.ceil(x0); x <= x1; x++) g += `<line class="lt-g${x === 0 ? ' ax' : ''}" x1="${X(x)}" y1="${Y(y0)}" x2="${X(x)}" y2="${Y(y1)}"/>`;
+    for (let y = Math.ceil(y0); y <= y1; y++) g += `<line class="lt-g${y === 0 ? ' ax' : ''}" x1="${X(x0)}" y1="${Y(y)}" x2="${X(x1)}" y2="${Y(y)}"/>`;
+    const step = x1 - x0 > 12 ? 2 : 1;
+    if (y0 <= 0 && y1 >= 0) for (let x = Math.ceil(x0); x <= x1; x++) if (x && x % step === 0) g += `<text class="lt-t" x="${X(x)}" y="${(+Y(0) + 13).toFixed(1)}" text-anchor="middle">${x}</text>`;
+    if (x0 <= 0 && x1 >= 0) for (let y = Math.ceil(y0); y <= y1; y++) if (y && y % step === 0) g += `<text class="lt-t" x="${(+X(0) - 5).toFixed(1)}" y="${(+Y(y) + 4).toFixed(1)}" text-anchor="end">${y}</text>`;
+    if (x0 <= 0 && x1 >= 0 && y0 <= 0 && y1 >= 0) g += `<text class="lt-t" x="${(+X(0) - 5).toFixed(1)}" y="${(+Y(0) + 13).toFixed(1)}" text-anchor="end">O</text>`;
+    g += `<text class="lt-l" x="${W - 8}" y="${(+Y(Math.max(y0, Math.min(0, y1))) - 6).toFixed(1)}" text-anchor="end">x</text><text class="lt-l" x="${(+X(Math.max(x0, Math.min(0, x1))) + 7).toFixed(1)}" y="${pad - 8}">y</text>`;
+    if (opt && opt.f) {
+      let d = '', pen = false;
+      const cid = 'lc' + Math.random().toString(36).slice(2, 9), ym = (y1 - y0) * 2;
+      for (let i = 0; i <= 240; i++) { const x = x0 + ((x1 - x0) * i) / 240, y = opt.f(x); if (!isFinite(y) || y < y0 - ym || y > y1 + ym) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(x) + ' ' + Y(y); pen = true; }
+      g += `<clipPath id="${cid}"><rect x="${X(x0)}" y="${Y(y1)}" width="${(+X(x1) - +X(x0)).toFixed(1)}" height="${(+Y(y0) - +Y(y1)).toFixed(1)}"/></clipPath><path class="lt-f" clip-path="url(#${cid})" d="${d}"/>`;
+    }
+    if (opt && opt.hit) for (let x = Math.ceil(x0); x <= x1; x++) for (let y = Math.ceil(y0); y <= y1; y++) g += `<circle class="pl-hit" data-x="${x}" data-y="${y}" cx="${X(x)}" cy="${Y(y)}" r="${(sx * 0.46).toFixed(1)}"/>`;
+    (picks || []).forEach(([x, y, c, lab]) => (g += `<circle class="lt-p${c ? ' ' + c : ''}" cx="${X(x)}" cy="${Y(y)}" r="6"/>${lab ? `<text class="lt-pl" x="${(+X(x) + 9).toFixed(1)}" y="${(+Y(y) - 8).toFixed(1)}">${lab}</text>` : ''}`));
+    return `<svg class="lattice" viewBox="0 0 ${W} ${H}" role="img" aria-label="座標平面">${g}</svg>`;
+  }
+  STAT.lattice = latticeSVG;
   const RENDER = {
+    fill(q, ui, ready) {
+      const txt = q.text.replace(/\{(\d)\}/g, (_, d) => `<input class="fill-in" data-k="${d}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="空欄${+d + 1}" style="width:${q.w || 3.4}em">`);
+      ui.innerHTML = `<div class="fill-text">${txt}</div><p class="q-note">${q.note || '空欄に数を入れてください。負の数は -3、分数は 5/2 のように入力できます。'}</p>`;
+      const ins = $$('.fill-in', ui).sort((a, b) => a.dataset.k - b.dataset.k);
+      const vals = () => ins.map((i) => numParse(i.value));
+      const okAll = () => vals().every((v) => !isNaN(v));
+      ins.forEach((inp, j) => {
+        inp.addEventListener('input', () => ready(okAll()));
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && j < ins.length - 1 && !okAll()) { e.preventDefault(); e.stopPropagation(); ins[j + 1].focus(); } });
+      });
+      setTimeout(() => ins[0] && ins[0].focus({ preventScroll: true }), 60);
+      const eq = (v, a) => Math.abs(v - a) <= 1e-9 * Math.max(1, Math.abs(a));
+      return {
+        ready: okAll,
+        grade() {
+          const v = vals(), res = q.a.map((a, k) => eq(v[k], a));
+          (q.set || []).forEach((grp) => {
+            const want = grp.map((k) => q.a[k]), used = [];
+            const allOk = grp.every((k) => { const i = want.findIndex((w, j) => !used.includes(j) && eq(v[k], w)); if (i < 0) return false; used.push(i); return true; });
+            grp.forEach((k) => (res[k] = allOk));
+          });
+          ins.forEach((inp, k) => { inp.disabled = true; inp.classList.add(res[k] ? 'ok' : 'ng'); });
+          return res.every(Boolean);
+        },
+        val: vals,
+        answer: () => q.text.replace(/\{(\d)\}/g, (_, d) => `<b class="hl">${q.sa ? q.sa[+d] : numTxt(q.a[+d])}</b>`),
+      };
+    },
+    plot(q, ui, ready) {
+      const need = q.pts ? q.pts.length : q.need || 1, max = q.max || (q.pts ? q.pts.length + 2 : need + 3);
+      let picks = [], locked = false, marks = null;
+      ui.innerHTML = `<div class="lt-wrap"></div><div class="lt-bar"><span class="lt-list"></span><button type="button" class="btn sm ghost lt-undo">1つ戻す</button></div><p class="q-note">${q.note || `格子点（線が交わる点）をタップして点を打ちます。もう一度タップすると消えます。${q.pts ? '' : `${need}個以上打ってください。`}`}</p>`;
+      const wrap = $('.lt-wrap', ui), list = $('.lt-list', ui);
+      const draw = () => {
+        wrap.innerHTML = latticeSVG(q, marks || picks, { hit: !locked, f: locked && q.f ? q.f : null });
+        list.textContent = picks.length ? '打った点：' + picks.map(([x, y]) => `(${x}, ${y})`).join('、') : 'まだ点がありません';
+        $$('.pl-hit', wrap).forEach((c) => c.addEventListener('click', () => {
+          if (locked) return;
+          const x = +c.dataset.x, y = +c.dataset.y, i = picks.findIndex((p) => p[0] === x && p[1] === y);
+          if (i >= 0) picks.splice(i, 1); else if (picks.length < max) picks.push([x, y]); else return;
+          draw(); ready(picks.length >= need);
+        }));
+      };
+      $('.lt-undo', ui).addEventListener('click', () => { if (locked || !picks.length) return; picks.pop(); draw(); ready(picks.length >= need); });
+      draw();
+      const has = (arr, x, y) => arr.some((p) => p[0] === x && p[1] === y);
+      return {
+        ready: () => picks.length >= need,
+        grade() {
+          locked = true; $('.lt-undo', ui).hidden = true;
+          let ok;
+          if (q.pts) { marks = picks.map(([x, y]) => [x, y, has(q.pts, x, y) ? 'ok' : 'ng']); ok = picks.length === q.pts.length && picks.every(([x, y]) => has(q.pts, x, y)); }
+          else { marks = picks.map(([x, y]) => [x, y, q.on(x, y) ? 'ok' : 'ng']); ok = picks.length >= need && picks.every(([x, y]) => q.on(x, y)); }
+          draw(); return ok;
+        },
+        answer: () => (q.ans || '') + latticeSVG(q, (q.pts || q.sol || []).map(([x, y]) => [x, y, 'ok']), { f: q.f }),
+      };
+    },
     mc(q, ui, ready) {
       const n = q.o.length, order = q.fix ? [...Array(n).keys()] : shuffle([...Array(n).keys()]);
       ui.innerHTML = `<div class="opts">${order.map((oi, k) => `<button class="opt" data-i="${oi}"><span class="key">${k + 1}</span><span class="ot">${q.o[oi]}</span></button>`).join('')}</div>`;
@@ -710,6 +942,7 @@
         ready: () => sel !== null,
         key: (k) => { const b = bs[k - 1]; if (b) b.click(); },
         grade() { locked = true; bs.forEach((b) => { const i = +b.dataset.i; if (i === q.a) b.classList.add('ok'); else if (i === sel) b.classList.add('ng'); b.disabled = true; }); return sel === q.a; },
+        val: () => sel,
         answer: () => q.o[q.a],
       };
     },
@@ -753,6 +986,7 @@
         inp.setRangeText(k, s0, s1, 'end'); inp.focus({ preventScroll: true }); upd();
       }));
       setTimeout(() => inp.focus({ preventScroll: true }), 60);
+      let formBad = false;
       const ansTex = () => q.show || `\\(${q.lhs2 || ''}${EXPR.tex(EXPR.parse(q.a, vars))}\\)`;
       return {
         ready: () => !!tree,
@@ -760,10 +994,12 @@
           inp.disabled = true;
           let ok = false;
           try { ok = !!tree && EXPR.same(tree, EXPR.parse(q.a, vars), q); } catch (e) { ok = false; }
+          if (ok && q.form && !formOK(tree, q)) { ok = false; formBad = true; }
           inp.classList.add(ok ? 'ok' : 'ng');
           return ok;
         },
-        answer: ansTex,
+        val: () => tree,
+        answer: () => ansTex() + (formBad ? `<p class="q-note">${FORMMSG[q.form]}</p>` : ''),
       };
     },
     num(q, ui, ready) {
@@ -780,6 +1016,7 @@
           inp.classList.add(ok ? 'ok' : 'ng');
           return ok;
         },
+        val: () => numParse(inp.value),
         answer: () => fmtAns(q),
       };
     },
@@ -865,9 +1102,31 @@
     },
   };
 
-  function feedbackHTML(q, ok, R) {
+  /* よくある間違いの診断：q.mis = [[答え, メッセージ], …]、mc は q.ow[選択肢] */
+  function diagMsg(q, R) {
+    if (!R || !R.val) return '';
+    let v; try { v = R.val(); } catch (e) { return ''; }
+    if (v == null) return '';
+    if (q.t === 'mc') return (q.ow && q.ow[v]) || '';
+    if (!q.mis) return '';
+    const eq = (a, b) => typeof a === 'number' && isFinite(a) && typeof b === 'number' && isFinite(b) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+    const vars = q.vars || ['x'];
+    for (const [m, msg] of q.mis) {
+      if (typeof m === 'function') { try { if (m(v)) return msg; } catch (e) { /* ignore */ } continue; }
+      if (q.t === 'num' && typeof m === 'number' && !eq(q.a, m) && eq(v, m)) return msg;
+      if (q.t === 'fill' && Array.isArray(m) && Array.isArray(v)) {
+        if (Array.isArray(q.a) && m.every((x, k) => x == null || eq(q.a[k], x))) continue; /* 指定した欄がすべて正解と同じなら、その間違いには当たらない */
+        if (m.every((x, k) => x == null || eq(v[k], x))) return msg;
+        if (q.set && q.set.length) { const sv = v.slice().sort((a, b) => a - b), sm = m.slice().sort((a, b) => a - b); if (!m.includes(null) && sm.every((x, k) => eq(sv[k], x))) return msg; }
+      }
+      if (q.t === 'expr' && typeof m === 'string') { try { if (EXPR.same(v, EXPR.parse(m, vars), q)) return msg; } catch (e) { /* ignore */ } }
+    }
+    return '';
+  }
+  function feedbackHTML(q, ok, R, dm) {
     return `<div class="fbx ${ok ? 'ok' : 'ng'}">
       <p class="fbx-h">${ok ? ICON.check + ' 正解' : ICON.cross + ' 不正解'}</p>
+      ${dm ? `<div class="fbx-m"><span class="lbl">よくある間違い</span><div>${dm}</div></div>` : ''}
       ${!ok || q.t === 'match' ? `<div class="fbx-a"><span class="lbl">正解</span><div>${R.answer()}</div></div>` : ''}
       ${q.e ? `<div class="fbx-e"><span class="lbl">解説</span><div>${q.e}</div></div>` : ''}
       ${q.s ? `<p class="fbx-s">${esc(q.s)}</p>` : ''}</div>`;
@@ -924,13 +1183,13 @@
   function startLesson(id, custom) {
     const L = custom || LIDX[id]; if (!L) return;
     closeSheet();
-    let items = L.k === 'test' ? shuffle(L.pool.slice()).slice(0, 12) : L.items.filter((it) => !it.fb);
+    let items = L.k === 'test' ? shuffle(L.pool.slice()).slice(0, 12) : L.k === 'drill' || L.k === 'chk' ? makeDrill(L) : L.items.filter((it) => !it.fb);
     if (!items.length) return;
     const fbs = L.k === 'test' ? [] : L.items.filter((it) => it.fb);
-    const q0 = items.map((it) => ({ it, retry: 0 }));
+    const q0 = items.map((it, k) => ({ it, retry: 0, rvs: L.rvs ? L.rvs[k] : null }));
     const w = L.k === 'practice' && L.ch && CIDX[L.ch.course] && CIDX[L.ch.course].place ? warmUp(L) : null;
     if (w) q0.unshift({ it: w, retry: 0, warm: 1 });
-    P = { L, q: q0, i: 0, nQ: q0.filter((c) => isQ(c.it)).length, first: 0, xp: 0, missed: [], t0: Date.now(), retry: L.k !== 'learn' && L.k !== 'place', R: null, state: 'idle', fb: fbs, miss: 0 };
+    P = { L, q: q0, i: 0, nQ: q0.filter((c) => isQ(c.it)).length, first: 0, xp: 0, missed: [], t0: Date.now(), retry: L.k !== 'learn' && L.k !== 'place' && L.k !== 'chk', R: null, state: 'idle', fb: fbs, miss: 0 };
     const pl = $('#player');
     pl.hidden = false; document.body.classList.add('playing');
     pl.innerHTML = `<div class="pl-top"><button class="pl-x" aria-label="レッスンを閉じる">${ICON.cross}</button><div class="pl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
@@ -968,7 +1227,7 @@
     } else {
       P.state = 'ask';
       const q = cur.it;
-      const kick = P.L.k === 'place' ? `診断テスト ・ 第${q.ch}章 ${esc(chTitle(P.L.course, q.ch))}` : cur.fb ? 'ひと休み：基本の確認' : cur.warm ? `おさらい（${esc(q._L && q._L.sec ? secLab(q._L.sec) + ' ' + q._L.sec.title : '')}）` : cur.retry ? 'もう一度' : KIND[q._L ? q._L.k : P.L.k] === '解説' ? '確認問題' : (q._L ? KIND[q._L.k] + '問題' : '問題');
+      const kick = P.L.k === 'place' ? `診断テスト ・ 第${q.ch}章 ${esc(chTitle(P.L.course, q.ch))}` : cur.fb ? 'ひと休み：基本の確認' : cur.warm || (cur.rvs && !cur.retry) ? `おさらい（${esc(q._L && q._L.sec ? secLab(q._L.sec) + ' ' + q._L.sec.title : '')}）` : cur.sim ? '数字を変えてもう1問' : cur.retry ? 'もう一度' : KIND[q._L ? q._L.k : P.L.k] === '解説' ? '確認問題' : (q._L ? KIND[q._L.k] + '問題' : '問題');
       card.innerHTML = `<p class="kicker">${kick}${q.lv && P.L.k !== 'place' ? ' ・ ' + '★'.repeat(q.lv) : ''}</p><div class="q"></div><div class="q-hint" hidden></div><div class="q-fb"></div>`;
       go.textContent = 'チェック'; go.disabled = true;
       hint.hidden = !q.h; skip.hidden = false;
@@ -995,14 +1254,16 @@
     cur.done = 1; cur.ok = ok;
     const place = P.L.k === 'place';
     if (!place) record(q, ok);
+    if (cur.rvs && !cur.retry) rvMark(cur.rvs, ok);
     if (ok) { if (!cur.retry && !cur.fb) P.first++; }
-    else { if (!cur.retry && !place) P.missed.push(q); if (P.retry && !cur.retry) P.q.push({ it: q, retry: 1 }); }
+    else { if (!cur.retry && !place) P.missed.push(q); if (P.retry && !cur.retry) { const sim = q.gen && q._L ? makeQ(q._L, q.gen, newSeed()) : null; P.q.push(sim ? { it: sim, retry: 1, sim: 1 } : { it: q, retry: 1 }); } }
     let extra = '';
     if (!cur.retry && !cur.fb && !place) { P.miss = ok ? 0 : P.miss + 1; }
     if (P.miss >= 2 && P.fb && P.fb.length) { P.q.splice(P.i + 1, 0, { it: P.fb.shift(), retry: 0, fb: 1 }); P.miss = 0; extra += '<p class="q-note">続けて間違えたので、次に基本の確認問題を1問はさみます。</p>'; }
     if (place && placeShouldStop()) { P.q = P.q.slice(0, P.i + 1); extra += '<p class="q-note">診断はここまでです。「つづける」で結果を表示します。</p>'; }
     const fb = $('.q-fb', pl);
-    fb.innerHTML = feedbackHTML(q, ok, P.R) + (!ok && !place && peekCards(q).length ? '<p class="fb-peek"><button type="button" class="btn sm">解説カードを見返す</button></p>' : '') + (!ok && P.retry && !cur.retry ? '<p class="q-note">この問題はレッスンの最後にもう一度出題されます。</p>' : '') + extra;
+    const dm = ok || gaveUp ? '' : diagMsg(q, P.R);
+    fb.innerHTML = feedbackHTML(q, ok, P.R, dm) + (!ok && !place && peekCards(q).length ? '<p class="fb-peek"><button type="button" class="btn sm">解説カードを見返す</button></p>' : '') + (!ok && P.retry && !cur.retry ? `<p class="q-note">${q.gen ? '最後に、数字を変えた似た問題がもう1問出ます。' : 'この問題はレッスンの最後にもう一度出題されます。'}</p>` : '') + extra;
     const fp = $('.fb-peek button', fb); if (fp) fp.addEventListener('click', () => openPeek(q));
     enhance(fb);
     const foot = $('.pl-foot', pl);
@@ -1018,15 +1279,26 @@
     P.state = 'end';
     if (L.k === 'place') return placeFinish();
     if (L.id && LIDX[L.id]) { const o = S.L[L.id] || { n: 0 }; S.L[L.id] = { d: 1, n: (o.n || 0) + 1, t: Date.now() }; }
+    if (L.sec && (L.k === 'practice' || L.k === 'drill')) rvStart(L.sec);
     save(true);
+    let chkMsg = '';
+    if (L.k === 'chk' && L.sec) {
+      if (!P.missed.length && P.first > 0) {
+        L.sec.lessons.forEach((x) => { if (x.id && !(S.L[x.id] && S.L[x.id].d)) S.L[x.id] = { d: 1, n: 0, t: Date.now(), s: 1 }; });
+        rvStart(L.sec); save(true);
+        chkMsg = `<div class="chk-res pass"><b>全問正解です。</b>この節（${esc(secLab(L.sec))} ${esc(L.sec.title)}）は完了扱いにしました。数日後の「おさらい」に出るので、そこで忘れていないか確かめられます。解説やドリルは、あとからいつでも開けます。</div>`;
+      } else chkMsg = `<div class="chk-res"><b>${P.missed.length}問間違えました。</b>この節は、最初の解説から進めるのがおすすめです。下のボタンから始められます。</div>`;
+    }
+    const preBox = L.sec && (L.k === 'practice' || L.k === 'drill') && P.missed.length >= 2 && (PRE[L.sec.id] || []).length ? `<div class="pre-box"><p>うまくいかないときは、この節のもとになっている節に戻ると近道になることがあります。</p><p class="pre-links">${preLinks(L.sec)}</p></div>` : '';
     const tip = pickTip(L.sec, L.ch);
     $('.pl-bar i', pl).style.width = '100%';
     $('.pl-card', pl).innerHTML = `<div class="fin">
       <div class="burst" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
       <p class="kicker">${esc(KIND[L.k])} おわり</p><h2>${esc(L.title)}</h2>
+      ${chkMsg}${preBox}
       ${tip ? `<aside class="tip fin-tip"><span class="tag">ひとこと豆知識</span><div>${tip}</div></aside>` : ''}
       ${P.missed.length ? `<div class="fin-miss"><h3>あとで見直すとよい問題（復習ノートに入れました）</h3><ul>${P.missed.map((q) => `<li>${esc(strip(q.q || q.text || '').slice(0, 70))}…</li>`).join('')}</ul></div>` : ''}
-      ${L.k === 'learn' && L.sec ? nextHint(L) : ''}</div>`;
+      ${(L.k === 'learn' || (L.k === 'chk' && P.missed.length)) && L.sec ? nextHint(L) : ''}</div>`;
     enhance($('.pl-card', pl));
     const foot = $('.pl-foot', pl); foot.className = 'pl-foot';
     $('.pl-hint', pl).hidden = $('.pl-skip', pl).hidden = true;
@@ -1050,6 +1322,7 @@
       <h1><span class="sec-no">${esc(secLab(sec))}</span>${esc(sec.title)}</h1>
       ${sec.pages ? `<p class="src">${C.src || '教科書'} p.${esc(sec.pages)}</p>` : ''}
       ${sec.uses ? `<p class="src">統計コースでの出番：${sec.uses}</p>` : ''}
+      ${(PRE[sec.id] || []).length ? `<p class="src pre-links">この節のもとになる節：${preLinks(sec)}</p>` : ''}
       ${sec.goals ? `<div class="goals"><h2>この節のねらい</h2><ul>${sec.goals.map((g) => `<li>${g}</li>`).join('')}</ul></div>` : ''}`;
     let qi = 0;
     sec.lessons.filter((L) => L.k === 'learn').forEach((L) => {
@@ -1076,7 +1349,7 @@
 
   /* ---------------- review view ---------------- */
   function viewReview(el) {
-    const wrong = Object.entries(S.Q).filter(([id, r]) => r.w && QIDX[id]).sort((a, b) => (a[1].t || 0) - (b[1].t || 0)).map(([id]) => QIDX[id]);
+    const wrong = Object.entries(S.Q).filter(([id, r]) => r.w && getQ(id)).sort((a, b) => (a[1].t || 0) - (b[1].t || 0)).map(([id]) => getQ(id));
     const doneSecs = new Set(ORDER.filter(done).map((L) => L.sec).filter(Boolean));
     const mixPool = [...doneSecs].flatMap((s) => s.lessons.filter((L) => L.k !== 'learn').flatMap((L) => L.items.filter(isQ)));
     let h = `<section class="band page-h"><h1>復習ノート</h1><p>間違えた問題がここにたまります。同じ問題に<b>2回続けて正解</b>するとノートから外れます。</p>
@@ -1091,7 +1364,7 @@
     const run = (items, title, k) => startLesson(null, { k: k || 'review', id: null, title, items, sec: null, ch: null });
     const rb = $('[data-review]', el); if (rb) rb.addEventListener('click', () => run(wrong.slice(0, 10), '復習ノートの解き直し'));
     const mb = $('[data-mix]', el); if (mb) mb.addEventListener('click', () => run(shuffle(mixPool.slice()).slice(0, 10), 'おまかせ練習', 'mix'));
-    $$('[data-one]', el).forEach((b) => b.addEventListener('click', () => run([QIDX[b.dataset.one]], '1問だけ解き直し')));
+    $$('[data-one]', el).forEach((b) => b.addEventListener('click', () => run([getQ(b.dataset.one)], '1問だけ解き直し')));
   }
 
   /* ---------------- notes (formulas & glossary) ---------------- */
@@ -1305,6 +1578,10 @@
     if (cb) { e.preventDefault(); setCourse(cb.dataset.course); if ((location.hash || '#course') === '#course') route(); else location.hash = '#course'; window.scrollTo(0, 0); return; }
     const pb = e.target.closest('[data-place]');
     if (pb) { e.preventDefault(); closeSheet(); startPlacement(pb.dataset.place); return; }
+    const pa = e.target.closest('.pre-a');
+    if (pa && P) { e.preventDefault(); const h = pa.getAttribute('href'); closePlayer(); location.hash = h; return; }
+    const rb3 = e.target.closest('[data-rv3]');
+    if (rb3) { e.preventDefault(); startRv3(rb3.dataset.rv3); return; }
     const t = e.target.closest('[data-lesson],[data-start],[data-close]');
     if (!t) return;
     if (t.dataset.close) { closeSheet(); if (t.tagName !== 'A') e.preventDefault(); return; }
@@ -1345,7 +1622,10 @@
   };
   STAT._debug = () => ({ ORDER, QIDX, LIDX, S });
   STAT._mount = (q, host) => mountQ(q, host);
-  STAT._cur = () => { const c = P && P.q[P.i]; if (!c) return P ? { end: true, state: P.state } : null; const q = c.it; return isQ(q) ? { t: q.t, a: q.a, items: q.items, b: q.b && q.b.map((x) => x.a), pairs: q.pairs && q.pairs.length, state: P.state, retry: c.retry, ch: q.ch, fb: q.fb, warm: c.warm, id: q.id } : { page: true, state: P.state }; };
+  STAT._cur = () => { const c = P && P.q[P.i]; if (!c) return P ? { end: true, state: P.state } : null; const q = c.it; return isQ(q) ? { t: q.t, a: q.a, items: q.items, b: q.b && q.b.map((x) => x.a), pairs: q.pairs && q.pairs.length, state: P.state, retry: c.retry, ch: q.ch, fb: q.fb, warm: c.warm, id: q.id, pa: q.pts || q.sol, rvs: c.rvs } : { page: true, state: P.state }; };
   STAT._lessons = () => ORDER.map((L) => ({ id: L.id, k: L.k, c: L.ch.course, n: L.k === 'test' ? 12 : L.items.length }));
   STAT._course = (c) => { setCourse(c); route(); };
+  STAT._gens = () => Object.keys(GEN);
+  STAT._items = (pre) => ORDER.filter((L) => L.id && L.id.startsWith(pre)).flatMap((L) => L.items.filter(isQ).map((q) => ({ L: L.id, t: q.t, q: q.q, text: q.text, a: q.a, o: q.o, set: q.set, e: q.e, h: q.h, show: q.show })));
+  STAT._gen = (name, seed) => GEN[name](RNG(seed));
 })();

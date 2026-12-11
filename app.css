@@ -490,3 +490,42 @@ details[open] > summary { margin-bottom: 4px; }
 .fb-peek { margin: 8px 0 0; }
 
 @media (max-width: 365px) { .katex-display > .katex { font-size: .88em; } }
+
+/* ---- 空欄に数を入れる問題 ---- */
+.fill-text { font-size: 19px; line-height: 2.3; margin: 6px 0 4px; }
+.fill-in { font: 700 18px var(--disp); min-height: 40px; padding: 2px 4px; margin: 0 3px; text-align: center; border: 2px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); vertical-align: middle; }
+.fill-in:focus { outline: none; border-color: var(--navy2); box-shadow: 0 0 0 3px rgba(60,90,200,.18); }
+.fill-in.ok { border-color: var(--ok); background: var(--okbg); }
+.fill-in.ng { border-color: var(--ng); background: var(--ngbg); }
+/* ---- 点を打つ問題 ---- */
+.lattice { display: block; width: 100%; max-width: 340px; margin: 4px auto; touch-action: manipulation; }
+.lt-g { stroke: var(--grid); stroke-width: 1; }
+.lt-g.ax { stroke: var(--ink); stroke-width: 1.6; }
+.lt-t { font-size: 10px; fill: var(--mut); }
+.lt-l { font-size: 13px; font-style: italic; fill: var(--ink); }
+.lt-f { fill: none; stroke: var(--navy2); stroke-width: 2.2; opacity: .85; }
+.pl-hit { fill: transparent; cursor: pointer; }
+.pl-hit:hover { fill: rgba(229,30,100,.12); }
+.lt-p { fill: var(--mag); stroke: #fff; stroke-width: 2; pointer-events: none; }
+.lt-p.ok { fill: var(--ok); }
+.lt-p.ng { fill: var(--ng); }
+.lt-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 2px; font-size: 14px; color: var(--mut); }
+.fbx-a .lattice { max-width: 260px; margin: 6px 0; }
+/* ---- ドリルとおさらい ---- */
+.node.k-drill:not(.done) { border-style: dashed; }
+.rv3-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,.12); color: #e3e9fa; font-size: 14px; }
+.rv3-box p { margin: 0; flex: 1 1 220px; }
+.rv3-box p span { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .05em; padding: 1px 8px; border-radius: 99px; background: #9fd3ff; color: var(--navy); margin-right: 8px; }
+
+.fill-text { font-family: KaTeX_Main, "Times New Roman", serif; }
+.lt-pl { font-size: 12px; font-weight: 700; fill: var(--mag); paint-order: stroke; stroke: var(--panel, #fff); stroke-width: 3px; }
+
+/* ---- よくある間違い・腕試し・前提への道しるべ ---- */
+.fbx-m { margin: 8px 0 10px; padding: 9px 12px; border-radius: 10px; background: #fff6dc; border: 1px solid #f0d27a; color: #5a4300; font-size: 15px; line-height: 1.7; }
+.fbx-m .lbl { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .05em; padding: 1px 8px; border-radius: 99px; background: #e8b400; color: #fff; margin-bottom: 4px; }
+.chk-res { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: var(--ngbg); border: 1px solid var(--line); font-size: 15px; line-height: 1.75; text-align: left; }
+.chk-res.pass { background: var(--okbg); }
+.pre-box { margin: 12px 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px dashed var(--line); font-size: 14px; text-align: left; }
+.pre-box p { margin: 4px 0; }
+.pre-links .pre-a { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--navy2); color: var(--navy2); text-decoration: none; font-size: 13px; font-weight: 700; }
+.node.k-chk:not(.done) { border-style: dotted; }
