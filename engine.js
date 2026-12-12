@@ -296,7 +296,7 @@
       } catch (e) { console.error('chapter load error', ch && ch.no, e); }
     });
   }
-  const qCount = (L) => (L.k === 'test' ? Math.min(12, L.pool.length) : L.k === 'drill' || L.k === 'chk' ? L.n : L.items.filter((x) => isQ(x) && !x.fb).length);
+  const qCount = (L) => (L.k === 'test' ? Math.min(12, L.pool.length) : L.k === 'drill' || L.k === 'chk' ? L.qn || L.n : L.items.filter((x) => isQ(x) && !x.fb).length);
   const pageCount = (L) => L.items.filter((x) => !isQ(x)).length;
 
   /* ---------------- state & persistence ---------------- */
@@ -407,9 +407,18 @@
     if (!q) return null;
     q.id = `g|${L.id}|${name}|${seed}`; q._L = L; q.gen = name;
     QIDX[q.id] = q;
+    if (q.setup && !q._setup) {
+      /* 文章題の2段階：① 式を立てる（選択）→ ② 解く（立てた式を示す） */
+      const su = q.setup, base = q.q;
+      const sq = { t: 'mc', o: su.o, a: su.a || 0, ow: su.ow, e: su.e || '', fix: su.fix,
+        q: `${base}<p class="stg"><span class="stg-n">1 / 2</span>式を立てる</p><p>${su.q || 'この問題を解くための式として、正しいものはどれですか。'}</p>` };
+      sq.id = q.id + '|s'; sq._L = L; sq.gen = name; sq.stage = 's'; sq._main = q;
+      QIDX[sq.id] = sq; q._setup = sq;
+      q.q = `${base}<p class="stg"><span class="stg-n">2 / 2</span>解く</p><p>${su.given || '式'}：<br>\\(\\displaystyle ${su.eq}\\)</p>`;
+    }
     return q;
   }
-  const getQ = (id) => { if (QIDX[id]) return QIDX[id]; const m = /^g\|([^|]+)\|([^|]+)\|(\d+)$/.exec(id); return m && LIDX[m[1]] ? makeQ(LIDX[m[1]], m[2], +m[3]) : null; };
+  const getQ = (id) => { if (QIDX[id]) return QIDX[id]; const m = /^g\|([^|]+)\|([^|]+)\|(\d+)(\|s)?$/.exec(id); if (!m || !LIDX[m[1]]) return null; const q = makeQ(LIDX[m[1]], m[2], +m[3]); return q && m[4] ? q._setup || null : q; };
   function makeDrill(L) {
     const gens = (L.gen || []).filter((g) => GEN[g]), n = L.n || 8, out = [], seen = new Set();
     if (!gens.length) return out;
@@ -418,7 +427,7 @@
       if (L.mix) { do g = gens[Math.floor(Math.random() * gens.length)]; while (gens.length > 1 && out.length && out[out.length - 1].gen === g); }
       let q = null;
       for (let k = 0; k < 8; k++) { q = makeQ(L, g, newSeed()); if (q && !seen.has(q.q + '|' + (q.text || ''))) break; }
-      if (q) { seen.add(q.q + '|' + (q.text || '')); out.push(q); }
+      if (q) { seen.add(q.q + '|' + (q.text || '')); if (q._setup) out.push(q._setup); out.push(q); }
     }
     return out;
   }
@@ -442,7 +451,7 @@
   }
   function rvQuestion(sec) {
     const ds = secDrills(sec);
-    if (ds.length) { const L = ds[Math.floor(Math.random() * ds.length)], g = L.gen.filter((x) => GEN[x]); return makeQ(L, g[Math.floor(Math.random() * g.length)], newSeed()); }
+    if (ds.length) { const L = ds[Math.floor(Math.random() * ds.length)], g = L.gen.filter((x) => GEN[x]), q = makeQ(L, g[Math.floor(Math.random() * g.length)], newSeed()); return q && q._setup && Math.random() < 0.5 ? q._setup : q; }
     const pool = sec.lessons.filter((L) => L.k === 'practice').flatMap((L) => L.items.filter((it) => isQ(it) && !it.fb));
     return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   }
@@ -1256,7 +1265,7 @@
     if (!place) record(q, ok);
     if (cur.rvs && !cur.retry) rvMark(cur.rvs, ok);
     if (ok) { if (!cur.retry && !cur.fb) P.first++; }
-    else { if (!cur.retry && !place) P.missed.push(q); if (P.retry && !cur.retry) { const sim = q.gen && q._L ? makeQ(q._L, q.gen, newSeed()) : null; P.q.push(sim ? { it: sim, retry: 1, sim: 1 } : { it: q, retry: 1 }); } }
+    else { if (!cur.retry && !place) P.missed.push(q); if (P.retry && !cur.retry) { let sim = q.gen && q._L ? makeQ(q._L, q.gen, newSeed()) : null; if (sim && q.stage === 's') sim = sim._setup || sim; P.q.push(sim ? { it: sim, retry: 1, sim: 1 } : { it: q, retry: 1 }); } }
     let extra = '';
     if (!cur.retry && !cur.fb && !place) { P.miss = ok ? 0 : P.miss + 1; }
     if (P.miss >= 2 && P.fb && P.fb.length) { P.q.splice(P.i + 1, 0, { it: P.fb.shift(), retry: 0, fb: 1 }); P.miss = 0; extra += '<p class="q-note">続けて間違えたので、次に基本の確認問題を1問はさみます。</p>'; }

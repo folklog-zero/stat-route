@@ -529,3 +529,25 @@ details[open] > summary { margin-bottom: 4px; }
 .pre-box p { margin: 4px 0; }
 .pre-links .pre-a { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--navy2); color: var(--navy2); text-decoration: none; font-size: 13px; font-weight: 700; }
 .node.k-chk:not(.done) { border-style: dotted; }
+
+/* ---- 文章題の2段階 ---- */
+.stg { margin: 12px 0 4px; font-weight: 800; color: var(--navy2); font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.stg .stg-n { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--navy2); color: #fff; font-size: 11px; letter-spacing: .04em; }
+
+/* ---- 間違い探し ---- */
+.er-q { margin: 8px 0; text-align: center; }
+.er-sol { margin: 10px 0; border-left: 3px solid var(--line); padding: 2px 0 2px 10px; }
+.er-l { display: flex; gap: 8px; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.er-l:last-child { border-bottom: 0; }
+.er-n { flex: none; font-weight: 800; color: var(--navy2); min-width: 1.4em; }
+.er-m { min-width: 0; overflow-x: auto; }
+/* ---- グラフを読む ---- */
+.gr-fig { margin: 10px auto; max-width: 320px; }
+.gr-fig.wide { max-width: 460px; }
+.gr-fig svg { width: 100%; height: auto; display: block; }
+.gr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.gr-cell { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 4px; background: var(--panel); }
+.gr-cell svg { width: 100%; height: auto; display: block; }
+.gr-lab { position: absolute; top: 4px; left: 8px; font-weight: 800; color: var(--navy2); font-size: 15px; }
+/* ---- 統計への橋渡し ---- */
+.br-ref { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 99px; background: var(--navy2); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .03em; }
